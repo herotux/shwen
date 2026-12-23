@@ -73,20 +73,20 @@ fun DocumentImageEditor(
                                     val current = corners.toMutableList()
                                     val active = current.indices.minByOrNull { i ->
                                         hypot(
-                                            current[i].x * scaleX - change.position.x,
-                                            current[i].y * scaleY - change.position.y
+                                            current[i].x * scaleX.toDouble() - change.position.x.toDouble(),
+                                            current[i].y * scaleY.toDouble() - change.position.y.toDouble()
                                         )
                                     } ?: 0
                                     current[active] = Point(
-                                        (current[active].x + drag.x / scaleX).coerceIn(0.0, (bitmap.width - 1).toDouble()),
-                                        (current[active].y + drag.y / scaleY).coerceIn(0.0, (bitmap.height - 1).toDouble())
+                                        (current[active].x + drag.x.toDouble() / scaleX.toDouble()).coerceIn(0.0, (bitmap.width - 1).toDouble()),
+                                        (current[active].y + drag.y.toDouble() / scaleY.toDouble()).coerceIn(0.0, (bitmap.height - 1).toDouble())
                                     )
                                     corners = current
                                 }
                             }
                         ) {
                             if (corners.size == 4) {
-                                val pts = corners.map { Offset((it.x / bitmap.width * size.width).toFloat(), (it.y / bitmap.height * size.height).toFloat()) }
+                                val pts = corners.map { Offset((it.x.toFloat() / bitmap.width * size.width), (it.y.toFloat() / bitmap.height * size.height)) }
                                 for (i in 0..3) drawLine(Color(0xFFB69A6B), pts[i], pts[(i + 1) % 4], strokeWidth = 3.dp.toPx())
                                 pts.forEach { drawCircle(Color.White, 9.dp.toPx(), it); drawCircle(Color(0xFF23483D), 5.dp.toPx(), it) }
                             }
