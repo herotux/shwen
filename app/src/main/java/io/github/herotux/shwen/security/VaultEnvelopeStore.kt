@@ -20,7 +20,11 @@ internal class VaultEnvelopeStore(directory: File) {
         }
     }
 
-    fun exists(): Boolean = envelopeFile.baseFile.exists()
+    fun exists(): Boolean = try {
+        envelopeFile.openRead().use { true }
+    } catch (_: FileNotFoundException) {
+        false
+    }
 
     @Synchronized
     fun read(): ByteArray {
