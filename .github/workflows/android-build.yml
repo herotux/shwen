@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, feature/vault-gate-and-data-foundation, feature/encrypted-room-database]
+    branches: [main, feature/vault-gate-and-data-foundation, feature/encrypted-room-database, feature/vault-subkey-derivation]
   workflow_dispatch:
 
 permissions:
