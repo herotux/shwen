@@ -69,8 +69,6 @@ fun VaultGateScreen() {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                session?.close()
-                session = null
                 password = ""
                 confirmation = ""
             }
