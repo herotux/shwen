@@ -29,8 +29,8 @@ SHWEN is an offline-first, privacy-focused Android document vault for individual
 
 ## Not yet production-ready
 
-- CI build and automated test verification for the current branch.
-- Physical-device verification of BiometricPrompt and hardware-backed Keystore.
+- Latest CI verification after the emulator-free workflow change (pending first run).
+- Physical-device verification of BiometricPrompt and Keystore backing.
 - Configurable idle timeout and full lifecycle/memory review.
 - SQLCipher database, encrypted attachments, family/document features, scanner, reminders, and portable encrypted backup.
 - Independent threat-model and security review.
@@ -48,6 +48,7 @@ SHWEN is an offline-first, privacy-focused Android document vault for individual
 - WorkManager and Android notifications
 
 See:
+- [Physical-device verification checklist](docs/device-verification.md)
 - [Architecture](docs/architecture/overview.md)
 - [Security model](docs/security/security-model.md)
 - [Key lifecycle](docs/security/key-lifecycle.md)
@@ -56,7 +57,7 @@ See:
 
 ## Build
 
-Open the project in Android Studio with JDK 17 or newer and Android SDK 36 installed. A verified Gradle wrapper is not yet committed. With Gradle 8.13 installed locally:
+Open the project in Android Studio with JDK 17 or newer and Android SDK 36 installed. A verified Gradle wrapper is not yet committed. With Gradle 8.13 installed locally (the Gradle Wrapper is tracked in [Issue #10](https://github.com/herotux/shwen/issues/10)):
 
 ```bash
 gradle :app:testDebugUnitTest
