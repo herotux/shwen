@@ -1,6 +1,6 @@
 package io.github.herotux.shwen.data.database
 
-import android.test.mock.MockContext
+import android.content.Context
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import org.junit.Assert.assertArrayEquals
@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.Mockito.mock
 
 class SessionBoundSqlCipherOpenHelperFactoryTest {
     @Test
@@ -71,7 +72,7 @@ class SessionBoundSqlCipherOpenHelperFactoryTest {
     }
 
     private fun testConfiguration(): SupportSQLiteOpenHelper.Configuration =
-        SupportSQLiteOpenHelper.Configuration.builder(MockContext())
+        SupportSQLiteOpenHelper.Configuration.builder(mock(Context::class.java))
             .name("test.db")
             .callback(object : SupportSQLiteOpenHelper.Callback(1) {
                 override fun onCreate(db: SupportSQLiteDatabase) = Unit
