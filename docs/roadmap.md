@@ -44,6 +44,7 @@ Tracking: [Issue #4 — Room, SQLCipher and database-key lifecycle](https://gith
 - [ ] Initial Room entities and DAO contracts (people, document types, documents, custom fields; CI/runtime verification pending)
 - [ ] Room schema export committed and migration tests (version-1 schema committed; migration coverage still pending)
 - [ ] SQLCipher-backed Room entry point and vault-scoped close lifecycle implemented (runtime verification pending)
+- [ ] SQLCipher instrumentation harness covers same-key reopen, encrypted-file sentinel check and wrong-key rejection; CI packaging and physical-device execution pending (PR [#21](https://github.com/herotux/shwen/pull/21))
 - [ ] Encrypted attachment storage
 - [ ] Database integrity, corruption, wrong-key and interrupted-migration tests
 
@@ -88,8 +89,8 @@ Tracking: [Issue #9 — Release readiness](https://github.com/herotux/shwen/issu
 
 ## Current execution checkpoint
 
-- Current working branch: `feature/vault-gate-and-data-foundation`
-- Current pull request: [#2](https://github.com/herotux/shwen/pull/2) (draft; intentionally not merged)
+- Current working branch: `feature/sqlcipher-room-verification`
+- Current pull request: [#21](https://github.com/herotux/shwen/pull/21) (draft; stacked on Room schema PR #15; intentionally not merged)
 - Emulator-based instrumentation test has been removed from the required CI workflow by design. Device-specific checks remain required on real hardware.
 - The CI workflow now uploads the debug APK as a short-lived artifact after tests/build succeed.
 - The first run of the revised workflow must be observed before CI is marked green.

@@ -28,6 +28,8 @@ This checklist is for checks that cannot be established by JVM unit tests or APK
 
 ## Database and attachments (after implementation)
 
+- [ ] Run `SqlCipherRoomVerificationTest` on a physical Android device; confirm same-key close/reopen, absence of the test sentinel in the encrypted database bytes, and wrong-key rejection without deletion.
+- [ ] Record the test APK commit, device model, Android version, test output and database-file inspection result. CI only compiles/packages this instrumentation test; it does not execute it.
 - [ ] Create a fresh vault and database under the app's no-backup private directory; verify Android Auto Backup cannot include the database and no plaintext SQLite fallback is used.
 - [ ] Insert test-only people, document types, documents and custom fields; close the database handle and reopen with the same vault.
 - [ ] Verify all inserted records survive close/reopen and that archived people/documents remain recoverable.

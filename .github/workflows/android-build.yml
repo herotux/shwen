@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, feature/vault-gate-and-data-foundation, feature/encrypted-room-database, feature/vault-subkey-derivation, feature/sqlcipher-room-factory, feature/room-database-schema]
+    branches: [main, feature/vault-gate-and-data-foundation, feature/encrypted-room-database, feature/vault-subkey-derivation, feature/sqlcipher-room-factory, feature/room-database-schema, feature/sqlcipher-room-verification, feature/encrypted-attachment-storage]
   workflow_dispatch:
 
 permissions:
@@ -40,11 +40,22 @@ jobs:
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
 
+      - name: Compile SQLCipher instrumentation test APK (device execution remains manual)
+        run: gradle --no-daemon :app:assembleDebugAndroidTest
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: shwen-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload instrumentation test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: shwen-debug-android-test-apk
+          path: app/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: error
           retention-days: 7
 
