@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   debug-build:
-    name: Assemble debug APK
+    name: Unit tests and debug APK
     runs-on: ubuntu-24.04
     steps:
       - name: Check out source
@@ -40,14 +40,14 @@ jobs:
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Run Android instrumentation tests
-        uses: reactivecircus/android-emulator-runner@v2
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
         with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          disable-animations: true
-          emulator-boot-timeout: 900
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
+          name: shwen-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+# Device-dependent checks (BiometricPrompt, Android Keystore hardware backing,
+# camera capture and lifecycle behavior) are performed on physical devices.
+# They are tracked in docs/device-verification.md and are not CI emulator gates.
