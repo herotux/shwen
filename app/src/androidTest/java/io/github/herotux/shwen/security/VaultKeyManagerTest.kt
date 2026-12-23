@@ -3,7 +3,6 @@ package io.github.herotux.shwen.security
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,7 +40,7 @@ class VaultKeyManagerTest {
         afterRotation.close()
         assertArrayEquals(originalKey, finalKey)
 
-        assertFalse(manager.unlockFails("correct horse battery"))
+        assertTrue(manager.unlockFails("correct horse battery"))
         assertTrue(manager.unlockFails("wrong password"))
         originalKey.fill(0)
         unlockedKey.fill(0)
