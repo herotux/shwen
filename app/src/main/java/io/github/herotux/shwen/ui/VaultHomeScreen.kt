@@ -656,11 +656,15 @@ private fun AttachmentImageThumbnail(
     LaunchedEffect(file.id, session) {
         try {
             val decoded = withContext(Dispatchers.IO) {
-                attachmentStore.decryptToTemporaryFile(session, file.id).use { decrypted ->
+                attachmentStore.decryptToTemporaryFile(session, file.encryptedFileId).use { decrypted ->
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeFile(decrypted.file.absolutePath, bounds)
                     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@use null
-                    val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+                    var sampleSize = 1
+                    while (bounds.outWidth / sampleSize > 320 || bounds.outHeight / sampleSize > 420) {
+                        sampleSize *= 2
+                    }
+                    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
                     BitmapFactory.decodeFile(decrypted.file.absolutePath, options)
                 }
             }
