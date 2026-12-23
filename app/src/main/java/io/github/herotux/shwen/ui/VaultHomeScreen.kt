@@ -60,6 +60,8 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var database by remember { mutableStateOf<VaultDatabaseHandle?>(null) }
     val currentDatabase by rememberUpdatedState(database)
+    var attachmentPickerActive by remember { mutableStateOf(false) }
+    val currentAttachmentPickerActive by rememberUpdatedState(attachmentPickerActive)
     var people by remember { mutableStateOf(emptyList<PersonEntity>()) }
     var documents by remember { mutableStateOf(emptyList<DocumentEntity>()) }
     var files by remember { mutableStateOf(emptyList<DocumentFileEntity>()) }
@@ -116,7 +118,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
+            if (event == Lifecycle.Event.ON_STOP && !currentAttachmentPickerActive) {
                 if (currentDatabase != null) currentDatabase?.close() else session.close()
                 database = null
                 onLock()
@@ -130,6 +132,8 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        // Returning from the system document picker is not a vault-background lock.
+        attachmentPickerActive = false
         val documentId = pendingDocumentId
         pendingDocumentId = null
         if (uri != null && documentId != null) {
@@ -301,7 +305,17 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                     Text("پیوست رمزگذاری‌شده: ${attachments.size}", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(
                         enabled = database != null,
-                        onClick = { pendingDocumentId = document.id; importLauncher.launch(arrayOf("*/*")) }
+                        onClick = {
+                            pendingDocumentId = document.id
+                            attachmentPickerActive = true
+                            try {
+                                importLauncher.launch(arrayOf("*/*"))
+                            } catch (failure: Exception) {
+                                attachmentPickerActive = false
+                                pendingDocumentId = null
+                                status = "بازکردن انتخاب‌گر فایل انجام نشد."
+                            }
+                        }
                     ) { Text("افزودن فایل") }
                     attachments.forEach { attachment ->
                         Text("• ${attachment.displayName} (${attachment.sizeBytes} بایت)")
