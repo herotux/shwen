@@ -323,22 +323,25 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                     var newId: String? = null
                     try {
                         val bytes = ByteArrayOutputStream().use { output ->
-                            editedBitmap.compress(Bitmap.CompressFormat.JPEG, 92, output)
+                            check(editedBitmap.compress(Bitmap.CompressFormat.JPEG, 92, output)) { "Image encoding failed" }
                             output.toByteArray()
                         }
-                        withContext(Dispatchers.IO) {
-                            val id = UUID.randomUUID().toString().replace("-", "")
-                            newId = id
-                            try {
-                                ByteArrayInputStream(bytes).use { attachmentStore.encrypt(session, id, it) }
-                                val displayName = edit.displayName.substringBeforeLast('.', edit.displayName) + ".jpg"
-                                db.documentFiles.insert(DocumentFileEntity(id, edit.documentId, id, displayName, "image/jpeg", bytes.size.toLong(), System.currentTimeMillis()))
-                            } catch (failure: Exception) {
-                                attachmentStore.delete(id)
-                                throw failure
+                        try {
+                            withContext(Dispatchers.IO) {
+                                val id = UUID.randomUUID().toString().replace("-", "")
+                                newId = id
+                                try {
+                                    ByteArrayInputStream(bytes).use { attachmentStore.encrypt(session, id, it) }
+                                    val displayName = edit.displayName.substringBeforeLast('.', edit.displayName) + ".jpg"
+                                    db.documentFiles.insert(DocumentFileEntity(id, edit.documentId, id, displayName, "image/jpeg", bytes.size.toLong(), System.currentTimeMillis()))
+                                } catch (failure: Exception) {
+                                    attachmentStore.delete(id)
+                                    throw failure
+                                }
                             }
+                        } finally {
+                            bytes.fill(0)
                         }
-                        bytes.fill(0)
                         status = "تصویر ویرایش و به‌صورت رمزگذاری‌شده ذخیره شد."
                     } catch (_: Exception) {
                         newId?.let { withContext(Dispatchers.IO) { attachmentStore.delete(it) } }
