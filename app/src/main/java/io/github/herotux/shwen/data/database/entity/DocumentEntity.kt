@@ -45,5 +45,6 @@ data class DocumentEntity(
     val notes: String?,
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
-    val archivedAtEpochMillis: Long? = null
+    val archivedAtEpochMillis: Long? = null,
+    val tagsText: String = "[]"
 )
