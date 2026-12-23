@@ -85,9 +85,11 @@ fun DocumentImageEditor(
     }
 
     Dialog(onDismissRequest = {
-        preview?.recycle()
-        preview = null
-        onCancel()
+        if (!processing) {
+            preview?.recycle()
+            preview = null
+            onCancel()
+        }
     }) {
         Surface(
             modifier = Modifier.fillMaxWidth().heightIn(max = 760.dp),
@@ -200,7 +202,7 @@ fun DocumentImageEditor(
                             preview?.recycle()
                             preview = null
                             onCancel()
-                        }, modifier = Modifier.weight(1f)) { Text("انصراف") }
+                        }, enabled = !processing, modifier = Modifier.weight(1f)) { Text("انصراف") }
                         Button(
                             onClick = {
                                 if (!CardImageProcessor.isValidQuadrilateral(corners, bitmap.width, bitmap.height)) {
