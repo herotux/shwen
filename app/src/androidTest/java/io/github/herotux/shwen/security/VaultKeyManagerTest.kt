@@ -60,7 +60,7 @@ class VaultKeyManagerTest {
             manager.createVault(password)
             fail("Expected weak password to be rejected")
         } catch (_: WeakVaultPasswordException) {
-            assertTrue(password.all { it == '\\u0000' })
+            assertTrue(password.all { it == '\u0000' })
         }
     }
 
