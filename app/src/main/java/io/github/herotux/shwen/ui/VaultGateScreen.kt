@@ -1,8 +1,14 @@
 package io.github.herotux.shwen.ui
 
+import android.content.Context
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +19,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -28,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -49,6 +59,8 @@ fun VaultGateScreen() {
     val biometricStore = remember(context) { BiometricVaultKeyStore(context.applicationContext) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var initialized by remember { mutableStateOf(keyManager.isVaultInitialized()) }
+    val onboardingPreferences = remember(context) { context.getSharedPreferences("shwen_onboarding", Context.MODE_PRIVATE) }
+    var welcomeCompleted by remember { mutableStateOf(onboardingPreferences.getBoolean("welcome_completed", false)) }
     var session by remember { mutableStateOf<VaultSession?>(null) }
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
@@ -236,6 +248,119 @@ fun VaultGateScreen() {
                 textAlign = TextAlign.Start,
                 color = MaterialTheme.colorScheme.secondary
             )
+        }
+    }
+}
+
+
+@Composable
+private fun WelcomeScreen(onStart: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.height(18.dp))
+        Box(
+            modifier = Modifier
+                .width(76.dp)
+                .height(76.dp)
+                .background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.RoundedCornerShape(24.dp)),
+            contentAlignment = androidx.compose.ui.Alignment.Center
+        ) {
+            Text("ش", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("به شوون خوش آمدید", style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "جای امن چیزهای مهم",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "مدارک مهم خود و خانواده‌تان را در یک گاوصندوق شخصی، امن و منظم نگه دارید.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(28.dp))
+        WelcomeFeature(
+            marker = "۱",
+            title = "همه مدارک، یک‌جا",
+            description = "مدارک هویتی، اسناد و فایل‌های مهم را برای خود و اعضای خانواده مرتب کنید."
+        )
+        Spacer(Modifier.height(12.dp))
+        WelcomeFeature(
+            marker = "۲",
+            title = "حریم خصوصی در اولویت",
+            description = "اطلاعات و فایل‌ها در فضای خصوصی برنامه و به‌صورت رمزگذاری‌شده نگهداری می‌شوند."
+        )
+        Spacer(Modifier.height(12.dp))
+        WelcomeFeature(
+            marker = "۳",
+            title = "همراه شما، حتی بدون اینترنت",
+            description = "شوون برای نگهداری مدارک به حساب کاربری یا اتصال اینترنت نیاز ندارد."
+        )
+        Spacer(Modifier.height(24.dp))
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                "یک نکته مهم: رمز اصلی را در جای امنی نگه دارید. بدون آن امکان بازکردن گاوصندوق وجود ندارد.",
+                modifier = Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Start
+            )
+        }
+        Spacer(Modifier.height(28.dp))
+        Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+            Text("آشنایی تمام شد؛ شروع کنیم")
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "در قدم بعد، گاوصندوق شخصی خود را می‌سازید.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(18.dp))
+    }
+}
+
+@Composable
+private fun WelcomeFeature(marker: String, title: String, description: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.Top
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(34.dp)
+                    .height(34.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, androidx.compose.foundation.shape.CircleShape),
+                contentAlignment = androidx.compose.ui.Alignment.Center
+            ) {
+                Text(marker, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelLarge)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
