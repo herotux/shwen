@@ -239,14 +239,15 @@ fun VaultGateScreen() {
                         error = null
                         var request: io.github.herotux.shwen.security.BiometricUnlockRequest? = null
                         try {
-                            request = biometricStore.prepareUnlock()
+                            val unlockRequest = biometricStore.prepareUnlock()
+                            request = unlockRequest
                             val prompt = BiometricPrompt(
                                 activity,
                                 ContextCompat.getMainExecutor(context),
                                 object : BiometricPrompt.AuthenticationCallback() {
                                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                                         try {
-                                            session = request?.complete()
+                                            session = unlockRequest.complete()
                                             error = null
                                         } catch (failure: Exception) {
                                             biometricStore.clearEnrollment()
@@ -266,7 +267,7 @@ fun VaultGateScreen() {
                                     .setSubtitle("هویت خود را تأیید کنید")
                                     .setNegativeButtonText("استفاده از رمز اصلی")
                                     .build(),
-                                BiometricPrompt.CryptoObject(request.cipher)
+                                BiometricPrompt.CryptoObject(unlockRequest.cipher)
                             )
                         } catch (failure: BiometricEnrollmentInvalidatedException) {
                             biometricStore.clearEnrollment()
