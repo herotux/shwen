@@ -31,6 +31,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.herotux.shwen.data.attachment.EncryptedAttachmentStore
 import io.github.herotux.shwen.data.database.VaultDatabaseHandle
 import io.github.herotux.shwen.data.database.entity.DocumentEntity
@@ -48,6 +51,7 @@ import java.util.UUID
 fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
     var database by remember { mutableStateOf<VaultDatabaseHandle?>(null) }
     var people by remember { mutableStateOf(emptyList<PersonEntity>()) }
     var documents by remember { mutableStateOf(emptyList<DocumentEntity>()) }
@@ -92,8 +96,19 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         launch { db.documentFiles.observeAll().collect { files = it } }
     }
 
-    DisposableEffect(database) {
-        onDispose { database?.close() }
+    DisposableEffect(database, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                database?.close()
+                database = null
+                onLock()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            database?.close()
+        }
     }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
