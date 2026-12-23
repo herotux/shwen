@@ -10,12 +10,16 @@ import org.opencv.core.MatOfPoint2f
 import org.opencv.core.Point
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
+/**
+ * Fully on-device document image processing. No network or ML model is used.
+ */
 object CardImageProcessor {
-    fun detectCorners(bitmap: Bitmap): List<Point> {
+    fun detectCorners(bitmap: Bitmap): List<Point>? {
         ensureOpenCv()
         val source = Mat()
         val gray = Mat()
@@ -29,32 +33,70 @@ object CardImageProcessor {
             Imgproc.GaussianBlur(gray, blurred, Size(5.0, 5.0), 0.0)
             Imgproc.Canny(blurred, edges, 55.0, 165.0)
             Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
+
             val imageArea = bitmap.width.toDouble() * bitmap.height
             var best: List<Point>? = null
             var bestArea = 0.0
             for (contour in contours) {
                 val area = Imgproc.contourArea(contour)
-                if (area < imageArea * 0.08 || area > imageArea * 0.98 || area < bestArea) continue
+                if (area < imageArea * 0.08 || area > imageArea * 0.98 || area <= bestArea) continue
                 val curve = MatOfPoint2f(*contour.toArray())
                 val approx = MatOfPoint2f()
                 try {
                     val perimeter = Imgproc.arcLength(curve, true)
                     Imgproc.approxPolyDP(curve, approx, perimeter * 0.025, true)
                     val points = approx.toArray()
-                    if (points.size == 4 && Imgproc.isContourConvex(MatOfPoint(*points))) {
-                        best = order(points.toList())
-                        bestArea = area
+                    if (points.size == 4) {
+                        val polygon = MatOfPoint(*points)
+                        val convex = try {
+                            Imgproc.isContourConvex(polygon)
+                        } finally {
+                            polygon.release()
+                        }
+                        if (convex) {
+                            val ordered = order(points.toList())
+                            if (isValidQuadrilateral(ordered, bitmap.width, bitmap.height)) {
+                                best = ordered
+                                bestArea = area
+                            }
+                        }
                     }
                 } finally {
                     curve.release()
                     approx.release()
                 }
             }
-            return best ?: fullFrame(bitmap)
+            return best
         } finally {
-            source.release(); gray.release(); blurred.release(); edges.release(); hierarchy.release()
+            source.release()
+            gray.release()
+            blurred.release()
+            edges.release()
+            hierarchy.release()
             contours.forEach { it.release() }
         }
+    }
+
+    fun isValidQuadrilateral(points: List<Point>, imageWidth: Int, imageHeight: Int): Boolean {
+        if (points.size != 4 || imageWidth < 2 || imageHeight < 2) return false
+        val crosses = (0..3).map { index ->
+            val a = points[index]
+            val b = points[(index + 1) % 4]
+            val c = points[(index + 2) % 4]
+            (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+        }
+        if (crosses.any { abs(it) < 1.0 }) return false
+        if (!(crosses.all { it > 0.0 } || crosses.all { it < 0.0 })) return false
+
+        val area = abs((0..3).sumOf { index ->
+            val a = points[index]
+            val b = points[(index + 1) % 4]
+            a.x * b.y - b.x * a.y
+        }) / 2.0
+        if (area < imageWidth.toDouble() * imageHeight * 0.03) return false
+
+        val minEdge = min(imageWidth, imageHeight) * 0.015
+        return (0..3).all { distance(points[it], points[(it + 1) % 4]) >= minEdge }
     }
 
     fun render(
@@ -62,55 +104,92 @@ object CardImageProcessor {
         corners: List<Point>,
         brightness: Double,
         contrast: Double,
+        sharpness: Double,
         grayscale: Boolean,
         rotation: Int
     ): Bitmap {
         ensureOpenCv()
-        require(corners.size == 4)
+        require(isValidQuadrilateral(corners, bitmap.width, bitmap.height)) {
+            "The selected crop corners do not form a valid quadrilateral"
+        }
+
         val width = max(
             distance(corners[0], corners[1]),
             distance(corners[3], corners[2])
-        ).toInt().coerceAtLeast(1)
+        ).toInt().coerceIn(1, MAX_OUTPUT_EDGE)
         val height = max(
             distance(corners[0], corners[3]),
             distance(corners[1], corners[2])
-        ).toInt().coerceAtLeast(1)
+        ).toInt().coerceIn(1, MAX_OUTPUT_EDGE)
+
         val source = Mat()
         val warped = Mat()
         val adjusted = Mat()
+        val blurred = Mat()
+        val sharpened = Mat()
         val rotated = Mat()
         val grayOutput = Mat()
-        val srcPoints = org.opencv.core.MatOfPoint2f(*corners.toTypedArray())
-        val dstPoints = org.opencv.core.MatOfPoint2f(
-            Point(0.0, 0.0), Point((width - 1).toDouble(), 0.0),
-            Point((width - 1).toDouble(), (height - 1).toDouble()), Point(0.0, (height - 1).toDouble())
+        val srcPoints = MatOfPoint2f(*corners.toTypedArray())
+        val dstPoints = MatOfPoint2f(
+            Point(0.0, 0.0),
+            Point((width - 1).toDouble(), 0.0),
+            Point((width - 1).toDouble(), (height - 1).toDouble()),
+            Point(0.0, (height - 1).toDouble())
         )
         val transform = Imgproc.getPerspectiveTransform(srcPoints, dstPoints)
         try {
             Utils.bitmapToMat(bitmap, source)
             Imgproc.warpPerspective(source, warped, transform, Size(width.toDouble(), height.toDouble()))
-            Core.convertScaleAbs(warped, adjusted, contrast.coerceIn(0.5, 2.0), brightness.coerceIn(-100.0, 100.0))
+
+            // convertTo applies a normal affine adjustment; convertScaleAbs would
+            // incorrectly fold negative values back into positive brightness.
+            warped.convertTo(
+                adjusted,
+                -1,
+                contrast.coerceIn(0.5, 2.0),
+                brightness.coerceIn(-100.0, 100.0)
+            )
+
+            val amount = sharpness.coerceIn(0.0, 1.0)
+            if (amount > 0.001) {
+                Imgproc.GaussianBlur(adjusted, blurred, Size(0.0, 0.0), 2.0)
+                Core.addWeighted(adjusted, 1.0 + amount, blurred, -amount, 0.0, sharpened)
+            } else {
+                adjusted.copyTo(sharpened)
+            }
+
             if (grayscale) {
-                Imgproc.cvtColor(adjusted, grayOutput, Imgproc.COLOR_RGBA2GRAY)
-                Imgproc.cvtColor(grayOutput, adjusted, Imgproc.COLOR_GRAY2RGBA)
+                Imgproc.cvtColor(sharpened, grayOutput, Imgproc.COLOR_RGBA2GRAY)
+                Imgproc.cvtColor(grayOutput, sharpened, Imgproc.COLOR_GRAY2RGBA)
             }
+
             when (((rotation % 360) + 360) % 360) {
-                90 -> Core.rotate(adjusted, rotated, Core.ROTATE_90_CLOCKWISE)
-                180 -> Core.rotate(adjusted, rotated, Core.ROTATE_180)
-                270 -> Core.rotate(adjusted, rotated, Core.ROTATE_90_COUNTERCLOCKWISE)
-                else -> adjusted.copyTo(rotated)
+                90 -> Core.rotate(sharpened, rotated, Core.ROTATE_90_CLOCKWISE)
+                180 -> Core.rotate(sharpened, rotated, Core.ROTATE_180)
+                270 -> Core.rotate(sharpened, rotated, Core.ROTATE_90_COUNTERCLOCKWISE)
+                else -> sharpened.copyTo(rotated)
             }
+
             val output = Bitmap.createBitmap(rotated.cols(), rotated.rows(), Bitmap.Config.ARGB_8888)
             Utils.matToBitmap(rotated, output)
             return output
         } finally {
-            source.release(); warped.release(); adjusted.release(); rotated.release(); grayOutput.release()
-            srcPoints.release(); dstPoints.release(); transform.release()
+            source.release()
+            warped.release()
+            adjusted.release()
+            blurred.release()
+            sharpened.release()
+            rotated.release()
+            grayOutput.release()
+            srcPoints.release()
+            dstPoints.release()
+            transform.release()
         }
     }
 
     fun fullFrame(bitmap: Bitmap) = listOf(
-        Point(0.0, 0.0), Point((bitmap.width - 1).toDouble(), 0.0),
+        Point(0.0, 0.0),
+        Point((bitmap.width - 1).toDouble(), 0.0),
         Point((bitmap.width - 1).toDouble(), (bitmap.height - 1).toDouble()),
         Point(0.0, (bitmap.height - 1).toDouble())
     )
@@ -127,7 +206,10 @@ object CardImageProcessor {
     }
 
     private fun distance(a: Point, b: Point) = hypot(a.x - b.x, a.y - b.y)
+
     private fun ensureOpenCv() {
         check(OpenCVLoader.initLocal()) { "OpenCV could not be initialized" }
     }
+
+    private const val MAX_OUTPUT_EDGE = 2400
 }
