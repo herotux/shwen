@@ -43,7 +43,7 @@ class BiometricVaultKeyStore(context: Context) {
     /** Create the cipher to pass to BiometricPrompt.CryptoObject for enrollment. */
     @Synchronized
     fun prepareEnrollment(): Cipher {
-        if (wrappedKeyFile.baseFile.exists()) {
+        if (hasWrappedKey()) {
             throw BiometricAlreadyEnrolledException()
         }
         val keyStore = loadKeyStore()
@@ -95,7 +95,7 @@ class BiometricVaultKeyStore(context: Context) {
     /** Prepare a decrypt cipher to pass to BiometricPrompt.CryptoObject. */
     @Synchronized
     fun prepareUnlock(): BiometricUnlockRequest {
-        if (!wrappedKeyFile.baseFile.exists()) {
+        if (!hasWrappedKey()) {
             throw BiometricNotEnrolledException()
         }
         val encoded = wrappedKeyFile.openRead().use { it.readBytes() }
@@ -151,7 +151,7 @@ class BiometricVaultKeyStore(context: Context) {
     }
 
     @Synchronized
-    fun isEnrolled(): Boolean = wrappedKeyFile.baseFile.exists()
+    fun isEnrolled(): Boolean = hasWrappedKey()
 
     private fun generateBiometricKey(): SecretKey {
         val generator = KeyGenerator.getInstance(
@@ -181,6 +181,12 @@ class BiometricVaultKeyStore(context: Context) {
 
         generator.init(builder.build())
         return generator.generateKey()
+    }
+
+    private fun hasWrappedKey(): Boolean = try {
+        wrappedKeyFile.openRead().use { true }
+    } catch (_: java.io.FileNotFoundException) {
+        false
     }
 
     private fun loadKeyStore(): KeyStore =
