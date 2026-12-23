@@ -101,7 +101,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                currentDatabase?.close()
+                if (currentDatabase != null) currentDatabase?.close() else session.close()
                 database = null
                 onLock()
             }
@@ -155,7 +155,12 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 Text("SHWEN", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                 Text("جای امن چیزهای مهم")
             }
-            OutlinedButton(onClick = onLock) { Text("قفل گاوصندوق") }
+            OutlinedButton(onClick = {
+                val activeDatabase = database
+                if (activeDatabase != null) activeDatabase.close() else session.close()
+                database = null
+                onLock()
+            }) { Text("قفل گاوصندوق") }
         }
         Card {
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
