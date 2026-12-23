@@ -4,7 +4,6 @@ import android.util.AtomicFile
 import io.github.herotux.shwen.security.VaultKeyPurpose
 import io.github.herotux.shwen.security.VaultSession
 import io.github.herotux.shwen.security.VaultSubkeyDeriver
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -174,6 +173,15 @@ class EncryptedAttachmentStore(
         AtomicFile(encryptedFile(attachmentId)).delete()
     }
 
+    /** Call during vault startup before opening any attachment preview. */
+    fun cleanupTemporaryFiles() {
+        if (!temporaryDirectory.isDirectory) return
+        temporaryDirectory.listFiles()
+            .orEmpty()
+            .filter { it.isFile && it.name.startsWith(TEMP_PREFIX) && it.name.endsWith(TEMP_SUFFIX) }
+            .forEach { it.delete() }
+    }
+
     private fun encryptedFile(attachmentId: String): File =
         File(encryptedDirectory, "$attachmentId$FILE_EXTENSION")
 
@@ -196,11 +204,11 @@ class EncryptedAttachmentStore(
     }
 
     private fun encodeHeader(nonce: ByteArray): ByteArray =
-        ByteArrayOutputStream(HEADER_BYTES).apply {
-            write(MAGIC)
-            write(FORMAT_VERSION)
-            write(nonce)
-        }.toByteArray()
+        ByteArray(HEADER_BYTES).also {
+            MAGIC.copyInto(it)
+            it[MAGIC.size] = FORMAT_VERSION.toByte()
+            nonce.copyInto(it, MAGIC.size + 1)
+        }
 
     private fun validateHeader(header: ByteArray) {
         if (header.size != HEADER_BYTES) throw AttachmentFormatException()
