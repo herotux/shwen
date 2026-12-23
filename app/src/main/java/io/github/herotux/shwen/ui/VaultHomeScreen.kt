@@ -354,7 +354,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                         }
                         status = "تصویر ویرایش و به‌صورت رمزگذاری‌شده ذخیره شد."
                     } catch (_: Exception) {
-                        newId?.let { withContext(Dispatchers.IO) { attachmentStore.delete(it) } }
+                        newId?.let { withContext(Dispatchers.IO) { edit.encryptedStore.delete(it) } }
                         status = "ذخیره تصویر ویرایش‌شده انجام نشد."
                     } finally {
                         if (!editedBitmap.isRecycled) editedBitmap.recycle()
