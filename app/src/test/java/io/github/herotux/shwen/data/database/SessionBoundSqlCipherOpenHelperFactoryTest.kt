@@ -1,5 +1,6 @@
 package io.github.herotux.shwen.data.database
 
+import android.test.mock.MockContext
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import org.junit.Assert.assertArrayEquals
@@ -22,12 +23,12 @@ class SessionBoundSqlCipherOpenHelperFactoryTest {
                 override fun create(
                     configuration: SupportSQLiteOpenHelper.Configuration
                 ): SupportSQLiteOpenHelper = object : SupportSQLiteOpenHelper {
-                    override fun getDatabaseName(): String? = "test.db"
+                    override val databaseName: String? = "test.db"
+                    override val writableDatabase: SupportSQLiteDatabase
+                        get() = throw UnsupportedOperationException()
+                    override val readableDatabase: SupportSQLiteDatabase
+                        get() = throw UnsupportedOperationException()
                     override fun setWriteAheadLoggingEnabled(enabled: Boolean) = Unit
-                    override fun getWritableDatabase(): SupportSQLiteDatabase =
-                        throw UnsupportedOperationException()
-                    override fun getReadableDatabase(): SupportSQLiteDatabase =
-                        throw UnsupportedOperationException()
                     override fun close() {
                         delegateClosed = true
                     }
@@ -35,7 +36,7 @@ class SessionBoundSqlCipherOpenHelperFactoryTest {
             }
         }
 
-        val helper = factory.create(null)
+        val helper = factory.create(testConfiguration())
 
         assertArrayEquals(originalCallerKey, callerKey)
         assertFalse(requireNotNull(delegateKey).all { it == 0.toByte() })
@@ -64,8 +65,21 @@ class SessionBoundSqlCipherOpenHelperFactoryTest {
 
         assertFalse(delegateFactoryRequested)
         assertThrows(IllegalStateException::class.java) {
-            factory.create(null)
+            factory.create(testConfiguration())
         }
         key.fill(0)
     }
+
+    private fun testConfiguration(): SupportSQLiteOpenHelper.Configuration =
+        SupportSQLiteOpenHelper.Configuration.builder(MockContext())
+            .name("test.db")
+            .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                override fun onCreate(db: SupportSQLiteDatabase) = Unit
+                override fun onUpgrade(
+                    db: SupportSQLiteDatabase,
+                    oldVersion: Int,
+                    newVersion: Int
+                ) = Unit
+            })
+            .build()
 }
