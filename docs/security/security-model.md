@@ -28,7 +28,8 @@
 - A random 256-bit vault key is generated independently of the master password.
 - The vault key is wrapped with a key derived using Argon2id (version 1.3, 3 iterations, 64 MiB, one lane) and AES-256-GCM.
 - The envelope is versioned, validates KDF bounds, authenticates its metadata, and is stored with Android AtomicFile under noBackupFilesDir.
-- Password rotation re-wraps the same vault key with a fresh salt and nonce.\n- An optional Android Keystore AES-GCM wrapper is prepared for per-operation strong-biometric authentication through BiometricPrompt CryptoObject. The device-bound wrapper is excluded from backup and is invalidated when biometric enrollment changes.
+- Password rotation re-wraps the same vault key with a fresh salt and nonce.
+- An optional Android Keystore AES-GCM wrapper is prepared for per-operation strong-biometric authentication through BiometricPrompt CryptoObject. The device-bound wrapper is excluded from backup and is invalidated when biometric enrollment changes.
 - Password character arrays, derived keys, and temporary session key copies are cleared on a best-effort basis.
 
 ## Planned controls
