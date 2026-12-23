@@ -315,9 +315,13 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     pendingImageEdit?.let { edit ->
         DocumentImageEditor(
             bitmap = edit.bitmap,
-            onCancel = { pendingImageEdit = null },
+            onCancel = {
+                if (!edit.bitmap.isRecycled) edit.bitmap.recycle()
+                pendingImageEdit = null
+            },
             onSave = { editedBitmap ->
                 pendingImageEdit = null
+                if (!edit.bitmap.isRecycled) edit.bitmap.recycle()
                 val db = database
                 if (db != null) scope.launch {
                     var newId: String? = null
@@ -346,7 +350,11 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                     } catch (_: Exception) {
                         newId?.let { withContext(Dispatchers.IO) { attachmentStore.delete(it) } }
                         status = "ذخیره تصویر ویرایش‌شده انجام نشد."
+                    } finally {
+                        if (!editedBitmap.isRecycled) editedBitmap.recycle()
                     }
+                } else if (!editedBitmap.isRecycled) {
+                    editedBitmap.recycle()
                 }
             }
         )
