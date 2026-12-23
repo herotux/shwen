@@ -10,8 +10,8 @@
 
 ## Phase 2 — Vault and key lifecycle
 - [ ] Threat model and security review
-- [ ] Master password enrollment and verification
-- [ ] Versioned key hierarchy and Android Keystore wrapping
+- [x] Master password enrollment and verification (Argon2id + AES-256-GCM envelope)
+- [x] Versioned vault-key envelope and password-based key wrapping\n- [ ] Android Keystore device-bound wrapping
 - [ ] BiometricPrompt unlock with password fallback
 - [ ] Auto-lock and secure task-switcher behavior
 
