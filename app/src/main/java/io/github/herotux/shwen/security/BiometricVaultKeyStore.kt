@@ -70,15 +70,20 @@ class BiometricVaultKeyStore(context: Context) {
         }
         val encryptedKey = enrollmentCipher.doFinal(vaultKey)
         val encoded = encodeWrappedKey(iv, encryptedKey)
-        var output: java.io.FileOutputStream? = null
+        val output = try {
+            wrappedKeyFile.startWrite()
+        } catch (error: Exception) {
+            encryptedKey.fill(0)
+            encoded.fill(0)
+            clearEnrollment()
+            throw error
+        }
         try {
-            output = wrappedKeyFile.startWrite()
             output.write(encoded)
             output.fd.sync()
             wrappedKeyFile.finishWrite(output)
-            output = null
         } catch (error: Exception) {
-            output?.let(wrappedKeyFile::failWrite)
+            wrappedKeyFile.failWrite(output)
             clearEnrollment()
             throw error
         } finally {
