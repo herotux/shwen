@@ -459,7 +459,7 @@ private fun GuidedTourOverlay(
             ) {}
         )
         Card(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
+            modifier = Modifier.align(if (step >= 3) Alignment.TopCenter else Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
