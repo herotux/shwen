@@ -1,5 +1,6 @@
 package io.github.herotux.shwen.data.database.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -46,5 +47,6 @@ data class DocumentEntity(
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
     val archivedAtEpochMillis: Long? = null,
+    @ColumnInfo(defaultValue = "'[]'")
     val tagsText: String = "[]"
 )
