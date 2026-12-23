@@ -15,6 +15,9 @@ interface DocumentFileDao {
     @Query("SELECT * FROM document_files WHERE documentId = :documentId ORDER BY createdAtEpochMillis")
     fun observeForDocument(documentId: String): Flow<List<DocumentFileEntity>>
 
+    @Query("SELECT * FROM document_files WHERE documentId = :documentId ORDER BY createdAtEpochMillis LIMIT 1")
+    suspend fun findFirstForDocument(documentId: String): DocumentFileEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(file: DocumentFileEntity)
 
