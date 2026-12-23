@@ -28,9 +28,15 @@ This checklist is for checks that cannot be established by JVM unit tests or APK
 
 ## Database and attachments (after implementation)
 
-- [ ] Confirm database and WAL/journal files are encrypted at rest.
-- [ ] Confirm wrong-key open fails closed.
-- [ ] Confirm app lock closes database handles and clears key material best-effort.
+- [ ] Create a fresh vault and database under the app's no-backup private directory; verify Android Auto Backup cannot include the database and no plaintext SQLite fallback is used.
+- [ ] Insert test-only people, document types, documents and custom fields; close the database handle and reopen with the same vault.
+- [ ] Verify all inserted records survive close/reopen and that archived people/documents remain recoverable.
+- [ ] Attempt to open a copied test database with a different derived key; verify it fails closed without destructive recovery.
+- [ ] Corrupt a disposable copy of the database; verify a safe error and preserve the original test database.
+- [ ] Inspect the database file and any rollback-journal/temporary sidecars for a unique plaintext sentinel placed only in test metadata.
+- [ ] Verify TRUNCATE journal mode leaves no persistent WAL/SHM files after close; if sidecars appear, inspect and document their contents.
+- [ ] Lock the vault through the actual app lifecycle; verify the database handle closes before the vault session is cleared and DAO use after close fails.
+- [ ] Verify repeated close is safe and the same database handle cannot be reused after lock.
 - [ ] Confirm attachment files are encrypted before persistent write.
 - [ ] Confirm cancelled/failed capture removes temporary plaintext files.
 
