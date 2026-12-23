@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -47,6 +48,20 @@ class VaultKeyManagerTest {
         rotatedKey.fill(0)
         finalKey.fill(0)
         context.deleteSharedVaultForTest()
+    }
+
+    @Test
+    fun weakPasswordIsRejectedAndInputBufferIsCleared() {
+        context.deleteSharedVaultForTest()
+        val manager = VaultKeyManager(context)
+        val password = "short".toCharArray()
+
+        try {
+            manager.createVault(password)
+            fail("Expected weak password to be rejected")
+        } catch (_: WeakVaultPasswordException) {
+            assertTrue(password.all { it == '\\u0000' })
+        }
     }
 
     private fun VaultKeyManager.unlockFails(password: String): Boolean =
