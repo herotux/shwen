@@ -55,8 +55,9 @@ class EncryptedAttachmentStore(
             )
             cipher.updateAAD(aad)
 
-            output = atomicFile.startWrite()
-            output.write(header)
+            val stream = atomicFile.startWrite()
+            output = stream
+            stream.write(header)
 
             val buffer = ByteArray(COPY_BUFFER_BYTES)
             try {
@@ -66,13 +67,13 @@ class EncryptedAttachmentStore(
                     if (count == 0) continue
                     val encrypted = cipher.update(buffer, 0, count)
                     if (encrypted != null && encrypted.isNotEmpty()) {
-                        output.write(encrypted)
+                        stream.write(encrypted)
                         encrypted.fill(0)
                     }
                 }
                 val finalBlock = cipher.doFinal()
                 try {
-                    output.write(finalBlock)
+                    stream.write(finalBlock)
                 } finally {
                     finalBlock.fill(0)
                 }
@@ -126,7 +127,8 @@ class EncryptedAttachmentStore(
                     )
                     cipher.updateAAD(aad)
 
-                    output = FileOutputStream(temporary)
+                    val stream = FileOutputStream(temporary)
+                    output = stream
                     val buffer = ByteArray(COPY_BUFFER_BYTES)
                     try {
                         while (true) {
@@ -135,17 +137,17 @@ class EncryptedAttachmentStore(
                             if (count == 0) continue
                             val plaintext = cipher.update(buffer, 0, count)
                             if (plaintext != null && plaintext.isNotEmpty()) {
-                                output.write(plaintext)
+                                stream.write(plaintext)
                                 plaintext.fill(0)
                             }
                         }
                         val finalBlock = cipher.doFinal()
                         try {
-                            output.write(finalBlock)
+                            stream.write(finalBlock)
                         } finally {
                             finalBlock.fill(0)
                         }
-                        output.fd.sync()
+                        stream.fd.sync()
                     } finally {
                         buffer.fill(0)
                     }
