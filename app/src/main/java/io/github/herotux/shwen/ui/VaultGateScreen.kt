@@ -141,6 +141,7 @@ fun VaultGateScreen() {
                                         BiometricPrompt.PromptInfo.Builder()
                                             .setTitle("فعال‌سازی ورود زیست‌سنجی")
                                             .setSubtitle("برای فعال‌سازی، هویت خود را تأیید کنید")
+                                            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                                             .setNegativeButtonText("انصراف")
                                             .build(),
                                         BiometricPrompt.CryptoObject(cipher)
@@ -265,6 +266,7 @@ fun VaultGateScreen() {
                                 BiometricPrompt.PromptInfo.Builder()
                                     .setTitle("بازکردن گاوصندوق")
                                     .setSubtitle("هویت خود را تأیید کنید")
+                                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                                     .setNegativeButtonText("استفاده از رمز اصلی")
                                     .build(),
                                 BiometricPrompt.CryptoObject(unlockRequest.cipher)
