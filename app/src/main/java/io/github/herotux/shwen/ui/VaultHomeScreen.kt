@@ -5,6 +5,21 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +85,10 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var documentTitle by remember { mutableStateOf("") }
     var documentNumber by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("در حال آماده‌سازی گاوصندوق…") }
+    val onboardingPreferences = remember(context) { context.getSharedPreferences("shwen_onboarding", android.content.Context.MODE_PRIVATE) }
+    var tourCompleted by remember { mutableStateOf(onboardingPreferences.getBoolean("dashboard_tour_completed", false)) }
+    var tourStep by remember { mutableStateOf<Int?>(null) }
+    val tourTargets = remember { mutableStateMapOf<String, Rect>() }
     var biometricAvailable by remember { mutableStateOf(false) }
     var biometricEnrolled by remember { mutableStateOf(false) }
     val biometricStore = remember(context) { BiometricVaultKeyStore(context.applicationContext) }
@@ -114,6 +134,10 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         launch { db.people.observeActive().collect { people = it } }
         launch { db.documents.observeActive().collect { documents = it } }
         launch { db.documentFiles.observeAll().collect { files = it } }
+        if (!tourCompleted) {
+            kotlinx.coroutines.delay(650)
+            tourStep = 0
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -166,23 +190,30 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            Modifier.fillMaxWidth().onGloballyPositioned { tourTargets["dashboard"] = it.boundsInRoot() },
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Column {
                 Text("SHWEN", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                 Text("جای امن چیزهای مهم")
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { tourStep = 0 }) { Text("راهنما") }
             OutlinedButton(onClick = {
                 val activeDatabase = database
                 if (activeDatabase != null) activeDatabase.close() else session.close()
                 database = null
                 onLock()
             }) { Text("قفل گاوصندوق") }
+            }
         }
-        Card {
+        Card(modifier = Modifier.onGloballyPositioned { tourTargets["summary"] = it.boundsInRoot() }) {
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 SummaryValue("اعضای خانواده", people.size.toString())
                 SummaryValue("مدارک", documents.size.toString())
@@ -241,7 +272,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             Text("ورود با اثر انگشت روی این دستگاه فعال است.", style = MaterialTheme.typography.bodySmall)
         }
 
-        Card {
+        Card(modifier = Modifier.onGloballyPositioned { tourTargets["family"] = it.boundsInRoot() }) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("افزودن عضو خانواده", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(personName, { personName = it }, Modifier.fillMaxWidth(), label = { Text("نام و نام خانوادگی") }, singleLine = true)
@@ -265,7 +296,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             }
         }
 
-        Card {
+        Card(modifier = Modifier.onGloballyPositioned { tourTargets["add-document"] = it.boundsInRoot() }) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("ثبت مدرک", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(documentTitle, { documentTitle = it }, Modifier.fillMaxWidth(), label = { Text("عنوان مدرک") }, singleLine = true)
@@ -294,7 +325,11 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             }
         }
 
-        Text("مدارک ثبت‌شده", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "مدارک ثبت‌شده",
+            modifier = Modifier.onGloballyPositioned { tourTargets["documents"] = it.boundsInRoot() },
+            style = MaterialTheme.typography.titleLarge
+        )
         if (documents.isEmpty()) Text("هنوز مدرکی ثبت نشده است.", color = MaterialTheme.colorScheme.secondary)
         documents.forEach { document ->
             val attachments = files.filter { it.documentId == document.id }
@@ -334,6 +369,95 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error
         )
+    }
+    tourStep?.let { activeStep ->
+        GuidedTourOverlay(
+            step = activeStep,
+            target = tourTargets[GuidedTourSteps[activeStep].targetKey],
+            onPrevious = { tourStep = (activeStep - 1).coerceAtLeast(0) },
+            onNext = {
+                if (activeStep == GuidedTourSteps.lastIndex) {
+                    tourStep = null
+                    tourCompleted = true
+                    onboardingPreferences.edit().putBoolean("dashboard_tour_completed", true).apply()
+                } else tourStep = activeStep + 1
+            },
+            onSkip = {
+                tourStep = null
+                tourCompleted = true
+                onboardingPreferences.edit().putBoolean("dashboard_tour_completed", true).apply()
+            }
+        )
+    }
+    }
+}
+
+private data class GuidedTourStep(val targetKey: String, val title: String, val description: String)
+
+private val GuidedTourSteps = listOf(
+    GuidedTourStep("dashboard", "داشبورد شوون", "از این بخش به فضای شخصی خود دسترسی داری و هر زمان بخواهی می‌توانی گاوصندوق را قفل کنی."),
+    GuidedTourStep("summary", "نمای کلی گاوصندوق", "تعداد اعضای خانواده، مدارک و فایل‌های ذخیره‌شده را در یک نگاه می‌بینی."),
+    GuidedTourStep("family", "اعضای خانواده", "می‌توانی اعضای خانواده را اضافه کنی تا مدارک هر شخص در جای درست خودش ثبت شود."),
+    GuidedTourStep("add-document", "ثبت مدرک تازه", "عنوان مدرک و در صورت نیاز شماره آن را وارد کن؛ بعد فایل مربوط را به‌صورت رمزگذاری‌شده اضافه کن."),
+    GuidedTourStep("documents", "فهرست مدارک", "مدارک ثبت‌شده و تعداد پیوست‌های رمزگذاری‌شده هرکدام در این بخش نمایش داده می‌شوند.")
+)
+
+@Composable
+private fun GuidedTourOverlay(
+    step: Int,
+    target: Rect?,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onSkip: () -> Unit
+) {
+    val current = GuidedTourSteps[step]
+    Box(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+            drawRect(Color.Black.copy(alpha = 0.70f))
+            target?.let {
+                val left = (it.left - 10.dp.toPx()).coerceAtLeast(0f)
+                val top = (it.top - 8.dp.toPx()).coerceAtLeast(0f)
+                val width = (it.width + 20.dp.toPx()).coerceAtMost(size.width - left)
+                val height = (it.height + 16.dp.toPx()).coerceAtMost(size.height - top)
+                drawRoundRect(
+                    color = Color.Transparent,
+                    topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                    size = androidx.compose.ui.geometry.Size(width, height),
+                    cornerRadius = CornerRadius(22.dp.toPx()),
+                    blendMode = BlendMode.Clear
+                )
+                drawRoundRect(
+                    color = Color(0xFFD8C19A),
+                    topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                    size = androidx.compose.ui.geometry.Size(width, height),
+                    cornerRadius = CornerRadius(22.dp.toPx()),
+                    style = Stroke(width = 2.dp.toPx())
+                )
+            }
+        }
+        Box(
+            Modifier.fillMaxSize().clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {}
+        )
+        Card(
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
+            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("راهنمای شروع · ${step + 1} از ${GuidedTourSteps.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(current.title, style = MaterialTheme.typography.titleLarge)
+                Text(current.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = onSkip) { Text("رد کردن راهنما") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (step > 0) OutlinedButton(onClick = onPrevious) { Text("قبلی") }
+                        Button(onClick = onNext) { Text(if (step == GuidedTourSteps.lastIndex) "پایان" else "بعدی") }
+                    }
+                }
+            }
+        }
     }
 }
 
