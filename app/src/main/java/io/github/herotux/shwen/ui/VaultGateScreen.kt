@@ -81,14 +81,16 @@ fun VaultGateScreen() {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            text = "SHWEN",
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Spacer(Modifier.height(8.dp))
-        Text("جای امن چیزهای مهم", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(28.dp))
+        if (session == null) {
+            Text(
+                text = "SHWEN",
+                style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(8.dp))
+            Text("جای امن چیزهای مهم", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(28.dp))
+        }
 
         if (session != null) {
             VaultHomeScreen(session = checkNotNull(session)) {
