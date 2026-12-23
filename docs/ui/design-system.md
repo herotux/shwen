@@ -48,6 +48,28 @@ Dark mode should use deep green-charcoal surfaces and preserve contrast; it must
 - Bottom navigation: 4–5 primary destinations maximum; secondary areas live under “More”.
 - Bottom sheets and dialogs use the same surface, spacing and typography rules.
 
+## Current navigation implementation (PR #25)
+
+The installed MVP now uses four persistent primary destinations:
+1. **Home:** vault overview, three compact counts, quick actions, recent documents, and a restrained test-build notice.
+2. **Documents:** the complete document list, attachment counts, encrypted file names, and an add-attachment action per document.
+3. **Family:** family members and the number of documents assigned to each person.
+4. **Settings:** biometric enrollment, local-storage status, backup/restore readiness notice, and lock action.
+
+Document creation is a focused dialog with title, optional document number, and optional owner selection. Family-member creation is a separate focused dialog. The dashboard is not a data-entry form.
+
+This is an MVP navigation structure, not the final complete product IA. Search, document categories, document detail/editing, reminders, scanner, backup/restore, archive management, and richer family-member details remain future work. The current glyph markers are temporary; replace them with one consistent bundled icon set before visual sign-off.
+
+## Dashboard hierarchy (implemented MVP)
+1. Compact SHWEN brand header with an explicit lock action.
+2. One calm brand panel describing the private vault.
+3. Three compact counts for documents, family members, and files.
+4. Two quick actions: add a document and add a family member.
+5. Up to four recent documents, linking to the complete document list.
+6. A low-emphasis status/safety note.
+
+The dashboard must not contain inline forms or a long unfiltered list.
+
 ## Information architecture
 1. Vault gate: brand, short reassurance, master-password field, one clear primary action, optional biometric action.
 2. Home: greeting and vault status; compact summary; next reminders; recent documents; quick add.
