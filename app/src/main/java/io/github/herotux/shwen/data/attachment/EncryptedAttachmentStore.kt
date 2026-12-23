@@ -174,11 +174,6 @@ class EncryptedAttachmentStore(
         AtomicFile(encryptedFile(attachmentId)).delete()
     }
 
-    fun encryptedFileForTesting(attachmentId: String): File {
-        encodeAttachmentId(attachmentId).fill(0)
-        return encryptedFile(attachmentId)
-    }
-
     private fun encryptedFile(attachmentId: String): File =
         File(encryptedDirectory, "$attachmentId$FILE_EXTENSION")
 
