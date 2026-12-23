@@ -34,6 +34,26 @@ class VaultEnvelopeTest {
     }
 
     @Test
+    fun rejectsUnapprovedKdfParameters() {
+        val envelope = VaultEnvelope(
+            formatVersion = VaultEnvelope.FORMAT_VERSION,
+            kdfId = VaultEnvelope.KDF_ARGON2ID,
+            iterations = VaultEnvelope.ARGON2_ITERATIONS + 1,
+            memoryKiB = VaultEnvelope.ARGON2_MEMORY_KIB,
+            parallelism = VaultEnvelope.ARGON2_PARALLELISM,
+            salt = ByteArray(VaultEnvelope.SALT_BYTES),
+            nonce = ByteArray(VaultEnvelope.NONCE_BYTES),
+            wrappedVaultKey = ByteArray(
+                VaultEnvelope.VAULT_KEY_BYTES + VaultEnvelope.GCM_TAG_BYTES
+            )
+        )
+
+        assertThrows(VaultEnvelopeFormatException::class.java) {
+            VaultEnvelope.encode(envelope)
+        }
+    }
+
+    @Test
     fun rejectsTrailingBytes() {
         val envelope = VaultEnvelope(
             formatVersion = VaultEnvelope.FORMAT_VERSION,
