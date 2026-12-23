@@ -13,7 +13,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp\nimport io.github.herotux.shwen.R
+import androidx.compose.ui.unit.sp
+import io.github.herotux.shwen.R
 
 private val Forest = Color(0xFF23483D)
 private val ForestDeep = Color(0xFF18382F)
