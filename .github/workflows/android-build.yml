@@ -44,10 +44,16 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: shwen-debug-apk
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            app/schemas/**
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload generated Room schema
+        uses: actions/upload-artifact@v4
+        with:
+          name: shwen-room-schema
+          path: app/schemas/**
+          if-no-files-found: ignore
           retention-days: 7
 
 # Device-dependent checks (BiometricPrompt, Android Keystore hardware backing,
