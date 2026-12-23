@@ -30,14 +30,13 @@ internal class VaultEnvelopeStore(directory: File) {
 
     @Synchronized
     fun write(encodedEnvelope: ByteArray) {
-        var output = envelopeFile.startWrite()
+        val output = envelopeFile.startWrite()
         try {
             output.write(encodedEnvelope)
             output.fd.sync()
             envelopeFile.finishWrite(output)
-            output = null
         } catch (error: Exception) {
-            if (output != null) envelopeFile.failWrite(output)
+            envelopeFile.failWrite(output)
             throw error
         }
     }
