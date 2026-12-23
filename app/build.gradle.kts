@@ -49,6 +49,12 @@ android {
     }
 }
 
+kapt {
+    arguments {
+        arg("room.schemaLocation", "$projectDir/schemas")
+    }
+}
+
 dependencies {
     implementation(libs.bouncy.castle)
     implementation(libs.androidx.room.runtime)
