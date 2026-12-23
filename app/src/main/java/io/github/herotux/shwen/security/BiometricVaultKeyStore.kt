@@ -69,13 +69,15 @@ class BiometricVaultKeyStore(context: Context) {
         }
         val encryptedKey = enrollmentCipher.doFinal(vaultKey)
         val encoded = encodeWrappedKey(iv, encryptedKey)
-        val output = wrappedKeyFile.startWrite()
+        var output: java.io.FileOutputStream? = null
         try {
+            output = wrappedKeyFile.startWrite()
             output.write(encoded)
             output.fd.sync()
             wrappedKeyFile.finishWrite(output)
+            output = null
         } catch (error: Exception) {
-            wrappedKeyFile.failWrite(output)
+            output?.let(wrappedKeyFile::failWrite)
             clearEnrollment()
             throw error
         } finally {
@@ -90,9 +92,13 @@ class BiometricVaultKeyStore(context: Context) {
         if (!wrappedKeyFile.baseFile.exists()) {
             throw BiometricNotEnrolledException()
         }
-        val (iv, encryptedKey) = decodeWrappedKey(
-            wrappedKeyFile.openRead().use { it.readBytes() }
-        )
+        val encoded = wrappedKeyFile.openRead().use { it.readBytes() }
+        val (iv, encryptedKey) = try {
+            decodeWrappedKey(encoded)
+        } finally {
+            encoded.fill(0)
+        }
+        var ownershipTransferred = false
         try {
             val keyStore = loadKeyStore()
             if (!keyStore.containsAlias(KEY_ALIAS)) {
@@ -106,7 +112,9 @@ class BiometricVaultKeyStore(context: Context) {
                 key,
                 GCMParameterSpec(GCM_TAG_BITS, iv)
             )
-            return BiometricUnlockRequest(cipher, encryptedKey)
+            return BiometricUnlockRequest(cipher, encryptedKey).also {
+                ownershipTransferred = true
+            }
         } catch (error: KeyPermanentlyInvalidatedException) {
             clearEnrollment()
             throw BiometricEnrollmentInvalidatedException(error)
@@ -115,6 +123,7 @@ class BiometricVaultKeyStore(context: Context) {
             throw error
         } finally {
             iv.fill(0)
+            if (!ownershipTransferred) encryptedKey.fill(0)
         }
     }
 
