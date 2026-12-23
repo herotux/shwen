@@ -96,7 +96,7 @@ fun VaultGateScreen() {
             .padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        if (session == null) {
+        if (session == null && (initialized || welcomeCompleted)) {
             Text(
                 text = "SHWEN",
                 style = MaterialTheme.typography.displaySmall,
@@ -107,7 +107,12 @@ fun VaultGateScreen() {
             Spacer(Modifier.height(28.dp))
         }
 
-        if (session != null) {
+        if (session == null && !initialized && !welcomeCompleted) {
+            WelcomeScreen(onStart = {
+                onboardingPreferences.edit().putBoolean("welcome_completed", true).apply()
+                welcomeCompleted = true
+            })
+        } else if (session != null) {
             VaultHomeScreen(session = checkNotNull(session)) {
                 session = null
             }
@@ -240,7 +245,7 @@ fun VaultGateScreen() {
             Spacer(Modifier.height(12.dp))
             Text(error!!, color = MaterialTheme.colorScheme.secondary)
         }
-        if (session == null) {
+        if (session == null && (initialized || welcomeCompleted)) {
             Spacer(Modifier.height(24.dp))
             Text(
                 "شوون آفلاین است. رمز اصلی را فراموش نکنید؛ ورود زیست‌سنجی جایگزین رمز بازیابی نیست.",
