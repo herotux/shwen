@@ -35,7 +35,12 @@ class VaultKeyManager(context: Context) {
             val vaultKey = ByteArray(VaultEnvelope.VAULT_KEY_BYTES).also(random::nextBytes)
             try {
                 val envelope = wrapVaultKey(vaultKey, password)
-                store.write(VaultEnvelope.encode(envelope))
+                val encodedEnvelope = VaultEnvelope.encode(envelope)
+                try {
+                    store.write(encodedEnvelope)
+                } finally {
+                    encodedEnvelope.fill(0)
+                }
                 return VaultSession(vaultKey.copyOf())
             } finally {
                 vaultKey.fill(0)
@@ -56,27 +61,33 @@ class VaultKeyManager(context: Context) {
             } finally {
                 encodedEnvelope.fill(0)
             }
-            val wrappingKey = deriveWrappingKey(password, envelope)
             try {
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(
-                    Cipher.DECRYPT_MODE,
-                    SecretKeySpec(wrappingKey, "AES"),
-                    GCMParameterSpec(GCM_TAG_BITS, envelope.nonce)
-                )
-                cipher.updateAAD(envelope.authenticatedMetadata())
-                val vaultKey = try {
-                    cipher.doFinal(envelope.wrappedVaultKey)
-                } catch (error: AEADBadTagException) {
-                    throw VaultAuthenticationException()
+                val wrappingKey = deriveWrappingKey(password, envelope)
+                try {
+                    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                    cipher.init(
+                        Cipher.DECRYPT_MODE,
+                        SecretKeySpec(wrappingKey, "AES"),
+                        GCMParameterSpec(GCM_TAG_BITS, envelope.nonce)
+                    )
+                    cipher.updateAAD(envelope.authenticatedMetadata())
+                    val vaultKey = try {
+                        cipher.doFinal(envelope.wrappedVaultKey)
+                    } catch (error: AEADBadTagException) {
+                        throw VaultAuthenticationException()
+                    }
+                    if (vaultKey.size != VaultEnvelope.VAULT_KEY_BYTES) {
+                        vaultKey.fill(0)
+                        throw VaultEnvelopeFormatException("Unexpected vault key size")
+                    }
+                    return VaultSession(vaultKey)
+                } finally {
+                    wrappingKey.fill(0)
                 }
-                if (vaultKey.size != VaultEnvelope.VAULT_KEY_BYTES) {
-                    vaultKey.fill(0)
-                    throw VaultEnvelopeFormatException("Unexpected vault key size")
-                }
-                return VaultSession(vaultKey)
             } finally {
-                wrappingKey.fill(0)
+                envelope.salt.fill(0)
+                envelope.nonce.fill(0)
+                envelope.wrappedVaultKey.fill(0)
             }
         } finally {
             password.fill('\u0000')
@@ -99,7 +110,12 @@ class VaultKeyManager(context: Context) {
                 val vaultKey = currentSession.copyKeyForInternalUse()
                 try {
                     val updated = wrapVaultKey(vaultKey, newPassword)
-                    store.write(VaultEnvelope.encode(updated))
+                    val encodedEnvelope = VaultEnvelope.encode(updated)
+                    try {
+                        store.write(encodedEnvelope)
+                    } finally {
+                        encodedEnvelope.fill(0)
+                    }
                     return VaultSession(vaultKey.copyOf())
                 } finally {
                     vaultKey.fill(0)
