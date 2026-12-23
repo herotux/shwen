@@ -13,6 +13,7 @@ import java.io.DataOutputStream
 import java.io.File
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.UnrecoverableKeyException
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -116,6 +117,9 @@ class BiometricVaultKeyStore(context: Context) {
                 ownershipTransferred = true
             }
         } catch (error: KeyPermanentlyInvalidatedException) {
+            clearEnrollment()
+            throw BiometricEnrollmentInvalidatedException(error)
+        } catch (error: UnrecoverableKeyException) {
             clearEnrollment()
             throw BiometricEnrollmentInvalidatedException(error)
         } catch (error: BiometricEnrollmentInvalidatedException) {
