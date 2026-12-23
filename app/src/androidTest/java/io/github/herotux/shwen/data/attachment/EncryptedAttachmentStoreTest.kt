@@ -98,6 +98,30 @@ class EncryptedAttachmentStoreTest {
     }
 
     @Test
+    fun startupCleanupRemovesOnlyAbandonedPreviewFiles() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.noBackupFilesDir, "attachment-cleanup/${UUID.randomUUID()}")
+        val encryptedDirectory = File(root, "encrypted")
+        val temporaryDirectory = File(context.cacheDir, "shwen-attachment-cleanup/${UUID.randomUUID()}")
+        assertTrue(temporaryDirectory.mkdirs())
+        val abandoned = File(temporaryDirectory, "shwen-plain-abandoned.tmp").apply {
+            writeText("temporary plaintext")
+        }
+        val unrelated = File(temporaryDirectory, "keep-me.txt").apply {
+            writeText("unrelated cache file")
+        }
+
+        try {
+            EncryptedAttachmentStore(encryptedDirectory, temporaryDirectory).cleanupTemporaryFiles()
+            assertFalse(abandoned.exists())
+            assertTrue(unrelated.isFile)
+        } finally {
+            root.deleteRecursively()
+            temporaryDirectory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsPathTraversalAttachmentIds() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.noBackupFilesDir, "attachment-id-test/${UUID.randomUUID()}")
