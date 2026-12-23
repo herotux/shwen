@@ -50,7 +50,12 @@ class VaultKeyManager(context: Context) {
         try {
             if (password.size > MAX_PASSWORD_LENGTH) throw VaultPasswordTooLongException()
             if (!store.exists()) throw VaultNotInitializedException()
-            val envelope = VaultEnvelope.decode(store.read())
+            val encodedEnvelope = store.read()
+            val envelope = try {
+                VaultEnvelope.decode(encodedEnvelope)
+            } finally {
+                encodedEnvelope.fill(0)
+            }
             val wrappingKey = deriveWrappingKey(password, envelope)
             try {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
