@@ -16,6 +16,16 @@ SHWEN is an offline-first, privacy-focused Android document vault for individual
 - **Persian and English:** Persian is the initial language; English is supported. Jalali and Gregorian date presentation are planned.
 - **Explicit sharing:** nothing is exported or shared without a deliberate user action.
 
+## Security foundation status
+
+The initial vault-key lifecycle is implemented in the source tree:
+- Random 256-bit vault data key
+- Argon2id password-based wrapping and AES-256-GCM authentication
+- Versioned envelope storage with atomic writes and password rotation
+- Optional Android Keystore wrapper prepared for strong-biometric authentication
+
+The BiometricPrompt screen, auto-lock policy, encrypted database/files, and portable backup are still under development. This is not yet a production-ready secure vault; do not store real documents until the release security gates pass.
+
 ## Technology
 
 - Kotlin and Android
