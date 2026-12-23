@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, feature/vault-gate-and-data-foundation, feature/encrypted-room-database, feature/vault-subkey-derivation, feature/sqlcipher-room-factory, feature/room-database-schema, feature/sqlcipher-room-verification, feature/encrypted-attachment-storage, feature/premium-minimal-ui]
+    branches: [main, feature/vault-gate-and-data-foundation, feature/encrypted-room-database, feature/vault-subkey-derivation, feature/sqlcipher-room-factory, feature/room-database-schema, feature/sqlcipher-room-verification, feature/encrypted-attachment-storage, feature/installable-vault-mvp, feature/premium-minimal-ui]
   workflow_dispatch:
 
 permissions:
