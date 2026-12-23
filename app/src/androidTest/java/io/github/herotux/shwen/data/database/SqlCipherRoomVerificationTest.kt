@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.herotux.shwen.data.database.entity.DocumentEntity
 import io.github.herotux.shwen.data.database.entity.DocumentTypeEntity
+import io.github.herotux.shwen.data.database.entity.DocumentFileEntity
 import io.github.herotux.shwen.data.database.entity.PersonEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -51,6 +52,7 @@ class SqlCipherRoomVerificationTest {
                     updatedAtEpochMillis = 1L
                 )
             )
+        first.documentFiles.insert(DocumentFileEntity("file-1", "document-1", "opaque-file-1", "test.pdf", "application/pdf", 123L, 3L))
         } finally {
             first.close()
         }
@@ -63,6 +65,7 @@ class SqlCipherRoomVerificationTest {
         try {
             assertEquals(sentinel, reopened.documents.findById("document-1")?.title)
             assertEquals(sentinel, reopened.people.findById("person-1")?.displayName)
+            assertEquals("test.pdf", reopened.documentFiles.findFirstForDocument("document-1")?.displayName)
         } finally {
             reopened.close()
             key.fill(0)
@@ -126,6 +129,7 @@ class SqlCipherRoomVerificationTest {
         override val people get() = database.personDao()
         override val documentTypes get() = database.documentTypeDao()
         override val documents get() = database.documentDao()
+        override val documentFiles get() = database.documentFileDao()
         override fun close() {
             try {
                 database.close()
@@ -139,5 +143,6 @@ class SqlCipherRoomVerificationTest {
         val people: io.github.herotux.shwen.data.database.dao.PersonDao
         val documentTypes: io.github.herotux.shwen.data.database.dao.DocumentTypeDao
         val documents: io.github.herotux.shwen.data.database.dao.DocumentDao
+        val documentFiles: io.github.herotux.shwen.data.database.dao.DocumentFileDao
     }
 }

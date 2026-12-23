@@ -2,8 +2,11 @@ package io.github.herotux.shwen.data.database
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.herotux.shwen.data.database.dao.DocumentDao
 import io.github.herotux.shwen.data.database.dao.DocumentTypeDao
+import io.github.herotux.shwen.data.database.dao.DocumentFileDao
 import io.github.herotux.shwen.data.database.dao.PersonDao
 import io.github.herotux.shwen.security.VaultSession
 import java.io.File
@@ -43,6 +46,12 @@ class VaultDatabaseHandle private constructor(
             database.documentDao()
         }
 
+    val documentFiles: DocumentFileDao
+        get() = synchronized(lock) {
+            checkOpen()
+            database.documentFileDao()
+        }
+
     override fun close() = synchronized(lock) {
         if (closed) return@synchronized
         closed = true
@@ -62,6 +71,16 @@ class VaultDatabaseHandle private constructor(
     }
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS document_files (id TEXT NOT NULL, documentId TEXT NOT NULL, encryptedFileId TEXT NOT NULL, displayName TEXT NOT NULL, mimeType TEXT NOT NULL, sizeBytes INTEGER NOT NULL, createdAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(id), FOREIGN KEY(documentId) REFERENCES documents(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_document_files_documentId_createdAtEpochMillis ON document_files(documentId, createdAtEpochMillis)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_document_files_encryptedFileId ON document_files(encryptedFileId)")
+            }
+        }
+
         /**
          * Opens the database and transfers session ownership to the returned
          * handle. If construction fails, the caller still owns the session.
@@ -83,6 +102,7 @@ class VaultDatabaseHandle private constructor(
                     databaseFile.absolutePath
                 )
                     .openHelperFactory(factory)
+                    .addMigrations(MIGRATION_1_2)
                     // Avoid persistent WAL/SHM sidecars until their on-device
                     // confidentiality and lock cleanup are explicitly verified.
                     .setJournalMode(androidx.room.RoomDatabase.JournalMode.TRUNCATE)

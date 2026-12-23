@@ -13,10 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,8 +66,6 @@ fun VaultGateScreen() {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                session?.close()
-                session = null
                 password = ""
                 confirmation = ""
             }
@@ -79,84 +74,30 @@ fun VaultGateScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // The gate scrolls while locked. Once unlocked, VaultHomeScreen owns the
+    // scrolling container; keeping this parent scrollable would nest two
+    // vertical scrollables and measure the inner one with infinite height.
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (session == null) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            text = "SHWEN",
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Spacer(Modifier.height(8.dp))
-        Text("جای امن چیزهای مهم", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(28.dp))
+        if (session == null) {
+            Text(
+                text = "SHWEN",
+                style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(8.dp))
+            Text("جای امن چیزهای مهم", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(28.dp))
+        }
 
         if (session != null) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text("گاوصندوق باز است", style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(8.dp))
-                    Text("کلید گاوصندوق فقط تا زمان قفل‌شدن در حافظهٔ برنامه نگهداری می‌شود.")
-                    Spacer(Modifier.height(18.dp))
-                    Button(onClick = {
-                        session?.close()
-                        session = null
-                    }, modifier = Modifier.fillMaxWidth()) { Text("قفل‌کردن گاوصندوق") }
-                    if (!biometricEnrolled && biometricAvailable && activity != null) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                error = null
-                                try {
-                                    val cipher = biometricStore.prepareEnrollment()
-                                    val prompt = BiometricPrompt(
-                                        activity,
-                                        ContextCompat.getMainExecutor(context),
-                                        object : BiometricPrompt.AuthenticationCallback() {
-                                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                                                val authenticatedCipher = result.cryptoObject?.cipher
-                                                if (authenticatedCipher == null) {
-                                                    error = "تأیید زیست‌سنجی انجام شد اما کلید امن در دسترس نبود."
-                                                    return
-                                                }
-                                                try {
-                                                    session?.useKey { key ->
-                                                        biometricStore.completeEnrollment(authenticatedCipher, key)
-                                                    }
-                                                    biometricEnrolled = biometricStore.isEnrolled()
-                                                    error = "ورود زیست‌سنجی فعال شد."
-                                                } catch (failure: Exception) {
-                                                    biometricStore.clearEnrollment()
-                                                    error = "فعال‌سازی ورود زیست‌سنجی انجام نشد."
-                                                }
-                                            }
-                                            override fun onAuthenticationError(code: Int, message: CharSequence) {
-                                                biometricStore.clearEnrollment()
-                                                error = "ورود زیست‌سنجی فعال نشد؛ می‌توانید از رمز اصلی استفاده کنید."
-                                            }
-                                        }
-                                    )
-                                    prompt.authenticate(
-                                        BiometricPrompt.PromptInfo.Builder()
-                                            .setTitle("فعال‌سازی ورود زیست‌سنجی")
-                                            .setSubtitle("برای فعال‌سازی، هویت خود را تأیید کنید")
-                                            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                                            .setNegativeButtonText("انصراف")
-                                            .build(),
-                                        BiometricPrompt.CryptoObject(cipher)
-                                    )
-                                } catch (failure: Exception) {
-                                    biometricStore.clearEnrollment()
-                                    error = "این دستگاه امکان فعال‌سازی امن زیست‌سنجی را فراهم نکرد."
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("فعال‌سازی ورود با اثر انگشت") }
-                    } else if (biometricEnrolled) {
-                        Text("ورود زیست‌سنجی روی این دستگاه ثبت شده است.")
-                    }
-                }
+            VaultHomeScreen(session = checkNotNull(session)) {
+                session = null
             }
         } else {
             Text(
@@ -225,7 +166,7 @@ fun VaultGateScreen() {
                         error = if (failure.message?.contains("10") == true) {
                             "رمز اصلی باید دست‌کم ۱۰ نویسه داشته باشد."
                         } else "رمز واردشده معتبر نیست."
-                    } catch (failure: Exception) {
+                    } catch (_: Exception) {
                         error = "عملیات انجام نشد. دوباره تلاش کنید."
                     } finally {
                         busy = false
@@ -250,7 +191,7 @@ fun VaultGateScreen() {
                                         try {
                                             session = unlockRequest.complete()
                                             error = null
-                                        } catch (failure: Exception) {
+                                        } catch (_: Exception) {
                                             biometricStore.clearEnrollment()
                                             biometricEnrolled = false
                                             error = "ورود زیست‌سنجی معتبر نبود؛ با رمز اصلی وارد شوید."
@@ -271,11 +212,11 @@ fun VaultGateScreen() {
                                     .build(),
                                 BiometricPrompt.CryptoObject(unlockRequest.cipher)
                             )
-                        } catch (failure: BiometricEnrollmentInvalidatedException) {
+                        } catch (_: BiometricEnrollmentInvalidatedException) {
                             biometricStore.clearEnrollment()
                             biometricEnrolled = false
                             error = "اطلاعات زیست‌سنجی دستگاه تغییر کرده است؛ با رمز اصلی وارد شوید."
-                        } catch (failure: Exception) {
+                        } catch (_: Exception) {
                             error = "ورود زیست‌سنجی در دسترس نیست؛ با رمز اصلی وارد شوید."
                         }
                     },
@@ -287,12 +228,14 @@ fun VaultGateScreen() {
             Spacer(Modifier.height(12.dp))
             Text(error!!, color = MaterialTheme.colorScheme.secondary)
         }
-        Spacer(Modifier.height(24.dp))
-        Text(
-            "شوون آفلاین است. رمز اصلی را فراموش نکنید؛ ورود زیست‌سنجی جایگزین رمز بازیابی نیست.",
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Start,
-            color = MaterialTheme.colorScheme.secondary
-        )
+        if (session == null) {
+            Spacer(Modifier.height(24.dp))
+            Text(
+                "شوون آفلاین است. رمز اصلی را فراموش نکنید؛ ورود زیست‌سنجی جایگزین رمز بازیابی نیست.",
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Start,
+                color = MaterialTheme.colorScheme.secondary
+            )
+        }
     }
 }

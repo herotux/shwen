@@ -41,11 +41,12 @@ Tracking: [Issue #3 — Security gate](https://github.com/herotux/shwen/issues/3
 
 Tracking: [Issue #4 — Room, SQLCipher and database-key lifecycle](https://github.com/herotux/shwen/issues/4)
 
-- [ ] Initial Room entities and DAO contracts (people, document types, documents, custom fields; CI/runtime verification pending)
+- [x] Initial Room entities and DAO contracts (people, document types, documents, custom fields; runtime verification pending)
 - [ ] Room schema export committed and migration tests (version-1 schema committed; migration coverage still pending)
 - [ ] SQLCipher-backed Room entry point and vault-scoped close lifecycle implemented (runtime verification pending)
 - [ ] SQLCipher instrumentation harness covers same-key reopen, encrypted-file sentinel check and wrong-key rejection; CI packaging and physical-device execution pending (PR [#21](https://github.com/herotux/shwen/pull/21))
-- [ ] Encrypted attachment storage: streaming AES-256-GCM file format, attachment-purpose HKDF key, authenticated attachment ID, atomic ciphertext writes, and authenticated private-cache decryption implemented in PR [#22](https://github.com/herotux/shwen/pull/22); CI and device verification pending
+- [x] Encrypted attachment storage: streaming AES-256-GCM file format, attachment-purpose HKDF key, authenticated attachment ID, atomic ciphertext writes, and authenticated private-cache decryption implemented in PR [#22](https://github.com/herotux/shwen/pull/22); CI and device verification pending
+- [ ] MVP dashboard and basic create/import flows implemented in PR [#23](https://github.com/herotux/shwen/pull/23); CI and physical-device verification pending
 - [ ] Database integrity, corruption, wrong-key and interrupted-migration tests
 
 ## Phase 4 — Family and documents
@@ -89,8 +90,10 @@ Tracking: [Issue #9 — Release readiness](https://github.com/herotux/shwen/issu
 
 ## Current execution checkpoint
 
-- Current working branch: `feature/encrypted-attachment-storage`
-- Current pull request: [#22](https://github.com/herotux/shwen/pull/22) (draft; stacked on SQLCipher verification PR #21; intentionally not merged)
+- Current working branch: `feature/installable-vault-mvp`
+- Current pull request: [#23](https://github.com/herotux/shwen/pull/23) (draft; stacked on encrypted attachment storage PR #22; intentionally not merged)
+- The first testable vault UI now supports family-member creation, basic document records, encrypted file import and optional biometric enrollment. This is an MVP for synthetic-data testing, not a production release.
+- Attachment metadata is stored in Room schema version 2 with an explicit 1→2 migration; CI schema export and device migration verification remain required.
 - Emulator-based instrumentation test has been removed from the required CI workflow by design. Device-specific checks remain required on real hardware.
 - The CI workflow now uploads the debug APK as a short-lived artifact after tests/build succeed.
 - The first run of the revised workflow must be observed before CI is marked green.

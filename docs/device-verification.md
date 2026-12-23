@@ -46,6 +46,15 @@ This checklist is for checks that cannot be established by JVM unit tests or APK
 - [ ] Verify closing the decrypted attachment deletes its private-cache plaintext file; verify failed decryption removes partial plaintext.
 - [ ] Confirm cancelled/failed capture removes temporary plaintext files, including after app restart where feasible.
 
+## MVP functional smoke test
+
+- [ ] Create a test vault, lock it, force-stop and unlock again.
+- [ ] Add a synthetic family member and confirm it remains after relaunch.
+- [ ] Add a synthetic document and confirm it remains after relaunch.
+- [ ] Import a non-sensitive test file; inspect the persistent attachment bytes for absence of a known plaintext sentinel.
+- [ ] Confirm the attachment metadata is present in SQLCipher and that locking closes Room before the vault session.
+- [ ] If supported, enroll strong biometrics, lock, and unlock with biometrics; verify master-password fallback.
+
 ## Camera, PDF and reminders (after implementation)
 
 - [ ] Capture a page in portrait and landscape.
