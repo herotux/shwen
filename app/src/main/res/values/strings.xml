@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">شوون</string>
+    <string name="app_tagline">جای امن چیزهای مهم</string>
+    <string name="home_title">گاوصندوق مدارک شما</string>
+    <string name="home_subtitle">مدارک مهمتان را امن و منظم نگه دارید.</string>
+    <string name="setup_status">زیرساخت برنامه در حال آماده‌سازی است</string>
+    <string name="offline_label">کاملاً آفلاین</string>
+    <string name="security_label">حریم خصوصی در اولویت</string>
+</resources>
