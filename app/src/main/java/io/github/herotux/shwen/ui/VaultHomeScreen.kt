@@ -1,6 +1,8 @@
 package io.github.herotux.shwen.ui
 
 import android.net.Uri
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -42,6 +47,7 @@ import io.github.herotux.shwen.data.database.entity.DocumentFileEntity
 import io.github.herotux.shwen.data.database.entity.DocumentTypeEntity
 import io.github.herotux.shwen.data.database.entity.PersonEntity
 import io.github.herotux.shwen.security.VaultSession
+import io.github.herotux.shwen.security.BiometricVaultKeyStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -62,12 +68,23 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var documentTitle by remember { mutableStateOf("") }
     var documentNumber by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("در حال آماده‌سازی گاوصندوق…") }
+    var biometricAvailable by remember { mutableStateOf(false) }
+    var biometricEnrolled by remember { mutableStateOf(false) }
+    val biometricStore = remember(context) { BiometricVaultKeyStore(context.applicationContext) }
+    val activity = context as? FragmentActivity
     var pendingDocumentId by remember { mutableStateOf<String?>(null) }
     val attachmentStore = remember(context) {
         EncryptedAttachmentStore(
             encryptedDirectory = java.io.File(context.noBackupFilesDir, "attachments"),
             temporaryDirectory = java.io.File(context.cacheDir, "attachment-previews")
         )
+    }
+
+    LaunchedEffect(Unit) {
+        biometricAvailable = BiometricManager.from(context).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        ) == BiometricManager.BIOMETRIC_SUCCESS
+        biometricEnrolled = biometricStore.isEnrolled()
     }
 
     LaunchedEffect(session) {
@@ -170,6 +187,56 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             }
         }
         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        if (!biometricEnrolled && biometricAvailable && activity != null) {
+            OutlinedButton(
+                onClick = {
+                    try {
+                        val cipher = biometricStore.prepareEnrollment()
+                        val prompt = BiometricPrompt(
+                            activity,
+                            ContextCompat.getMainExecutor(context),
+                            object : BiometricPrompt.AuthenticationCallback() {
+                                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                    val authenticatedCipher = result.cryptoObject?.cipher
+                                    if (authenticatedCipher == null) {
+                                        status = "تأیید زیست‌سنجی ناموفق بود؛ از رمز اصلی استفاده کن."
+                                        biometricStore.clearEnrollment()
+                                        return
+                                    }
+                                    try {
+                                        session.useKey { key -> biometricStore.completeEnrollment(authenticatedCipher, key) }
+                                        biometricEnrolled = biometricStore.isEnrolled()
+                                        status = "ورود با اثر انگشت فعال شد."
+                                    } catch (_: Exception) {
+                                        biometricStore.clearEnrollment()
+                                        status = "فعال‌سازی اثر انگشت انجام نشد."
+                                    }
+                                }
+
+                                override fun onAuthenticationError(code: Int, message: CharSequence) {
+                                    biometricStore.clearEnrollment()
+                                    status = "ورود زیست‌سنجی فعال نشد؛ رمز اصلی همچنان در دسترس است."
+                                }
+                            }
+                        )
+                        prompt.authenticate(
+                            BiometricPrompt.PromptInfo.Builder()
+                                .setTitle("فعال‌سازی ورود زیست‌سنجی")
+                                .setSubtitle("برای فعال‌سازی، هویت خود را تأیید کن")
+                                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                                .setNegativeButtonText("انصراف")
+                                .build(),
+                            BiometricPrompt.CryptoObject(cipher)
+                        )
+                    } catch (_: Exception) {
+                        biometricStore.clearEnrollment()
+                        status = "این دستگاه امکان فعال‌سازی امن زیست‌سنجی را فراهم نکرد."
+                    }
+                }
+            ) { Text("فعال‌سازی ورود با اثر انگشت") }
+        } else if (biometricEnrolled) {
+            Text("ورود با اثر انگشت روی این دستگاه فعال است.", style = MaterialTheme.typography.bodySmall)
+        }
 
         Card {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
