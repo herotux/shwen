@@ -88,7 +88,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var documentNumber by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("در حال آماده‌سازی گاوصندوق…") }
     val onboardingPreferences = remember(context) { context.getSharedPreferences("shwen_onboarding", android.content.Context.MODE_PRIVATE) }
-    var tourCompleted by remember { mutableStateOf(onboardingPreferences.getBoolean("dashboard_tour_completed", false)) }
+    var tourCompleted by remember { mutableStateOf(true) } // Guided tour is temporarily disabled.
     var tourStep by remember { mutableStateOf<Int?>(null) }
     val tourTargets = remember { mutableStateMapOf<String, Rect>() }
     val tourRequesters = remember {
@@ -221,7 +221,6 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 Text("جای امن چیزهای مهم")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = { tourStep = 0 }) { Text("راهنما") }
             OutlinedButton(onClick = {
                 val activeDatabase = database
                 if (activeDatabase != null) activeDatabase.close() else session.close()
