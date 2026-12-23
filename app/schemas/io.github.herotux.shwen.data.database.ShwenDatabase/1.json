@@ -80,7 +80,7 @@
         "primaryKey":{"autoGenerate":false,"columnNames":["id"]},
         "indices":[
           {"name":"index_document_fields_documentId_fieldKey","unique":true,"columnNames":["documentId","fieldKey"],"orders":[],"createSql":"CREATE UNIQUE INDEX IF NOT EXISTS `index_document_fields_documentId_fieldKey` ON `${TABLE_NAME}` (`documentId`, `fieldKey`)"},
-          {"name":"index_document_fields_documentId_sortOrder","unique":false,"columnNames":["documentId","sortOrder"],"orders":[],"createSql":"CREATE INDEX IF NOT EXISTS `index_document_fields_documentId_sortOrder` ON `${TABLE_NAME}` (`${TABLE_NAME}`, `sortOrder`)"}
+          {"name":"index_document_fields_documentId_sortOrder","unique":false,"columnNames":["documentId","sortOrder"],"orders":[],"createSql":"CREATE INDEX IF NOT EXISTS `index_document_fields_documentId_sortOrder` ON `${TABLE_NAME}` (`documentId`, `sortOrder`)"}
         ],
         "foreignKeys":[
           {"table":"documents","onDelete":"CASCADE","onUpdate":"NO ACTION","columns":["documentId"],"referencedColumns":["id"]}
