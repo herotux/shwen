@@ -61,6 +61,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var showPersonDialog by remember { mutableStateOf(false) }
     var showSearchDialog by remember { mutableStateOf(false) }
     var globalSearchQuery by remember { mutableStateOf("") }
+    var selectedDocumentId by remember { mutableStateOf<String?>(null) }
     var biometricAvailable by remember { mutableStateOf(false) }
     var biometricEnrolled by remember { mutableStateOf(false) }
     val biometricStore = remember(context) { BiometricVaultKeyStore(context.applicationContext) }
@@ -195,7 +196,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 onAddDocument = { showDocumentDialog = true }, onAddPerson = { showPersonDialog = true }, onLock = ::lockVault,
                 onSearch = { showSearchDialog = true }
             )
-            VaultTab.DOCUMENTS -> DocumentsPage(Modifier.padding(padding), documents, files, { showDocumentDialog = true }, ::pickFile)
+            VaultTab.DOCUMENTS -> DocumentsPage(Modifier.padding(padding), documents, files, { showDocumentDialog = true }, ::pickFile, selectedDocumentId)
             VaultTab.FAMILY -> FamilyPage(Modifier.padding(padding), people, documents, { showPersonDialog = true })
             VaultTab.SETTINGS -> SettingsPage(
                 Modifier.padding(padding), status, biometricAvailable, biometricEnrolled,
@@ -268,8 +269,8 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     if (showSearchDialog) {
         SearchDocumentsDialog(documents, files, globalSearchQuery, { globalSearchQuery = it }, { showSearchDialog = false }) { selectedId ->
             showSearchDialog = false
+            selectedDocumentId = selectedId
             tab = VaultTab.DOCUMENTS
-            status = documents.firstOrNull { it.id == selectedId }?.title ?: status
         }
     }
     if (showPersonDialog) {
@@ -364,7 +365,7 @@ private fun DashboardPage(
 }
 
 @Composable
-private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, files: List<DocumentFileEntity>, onAdd: () -> Unit, onAttach: (String) -> Unit) {
+private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, files: List<DocumentFileEntity>, onAdd: () -> Unit, onAttach: (String) -> Unit, selectedDocumentId: String?) {
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         PageHeader("مدارک", "همه اسناد و فایل‌های مهم شما")
         if (documents.isEmpty()) {
@@ -372,6 +373,9 @@ private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, f
                 EmptyState("هنوز مدرکی نداری", "مدارک هویتی و فایل‌های مهم را اینجا نگهداری کن.", "افزودن مدرک", onAdd)
             }
         } else {
+            selectedDocumentId?.let { id -> documents.firstOrNull { it.id == id }?.let { selected ->
+                SelectedDocumentPanel(selected, files.filter { it.documentId == selected.id }) {}
+            } }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item { Text("${documents.size} مدرک ثبت‌شده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(documents, key = { it.id }) { doc ->
