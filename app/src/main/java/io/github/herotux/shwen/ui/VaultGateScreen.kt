@@ -13,10 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,8 +74,14 @@ fun VaultGateScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // The gate scrolls while locked. Once unlocked, VaultHomeScreen owns the
+    // scrolling container; keeping this parent scrollable would nest two
+    // vertical scrollables and measure the inner one with infinite height.
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (session == null) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
         if (session == null) {
@@ -163,7 +166,7 @@ fun VaultGateScreen() {
                         error = if (failure.message?.contains("10") == true) {
                             "رمز اصلی باید دست‌کم ۱۰ نویسه داشته باشد."
                         } else "رمز واردشده معتبر نیست."
-                    } catch (failure: Exception) {
+                    } catch (_: Exception) {
                         error = "عملیات انجام نشد. دوباره تلاش کنید."
                     } finally {
                         busy = false
@@ -188,7 +191,7 @@ fun VaultGateScreen() {
                                         try {
                                             session = unlockRequest.complete()
                                             error = null
-                                        } catch (failure: Exception) {
+                                        } catch (_: Exception) {
                                             biometricStore.clearEnrollment()
                                             biometricEnrolled = false
                                             error = "ورود زیست‌سنجی معتبر نبود؛ با رمز اصلی وارد شوید."
@@ -209,11 +212,11 @@ fun VaultGateScreen() {
                                     .build(),
                                 BiometricPrompt.CryptoObject(unlockRequest.cipher)
                             )
-                        } catch (failure: BiometricEnrollmentInvalidatedException) {
+                        } catch (_: BiometricEnrollmentInvalidatedException) {
                             biometricStore.clearEnrollment()
                             biometricEnrolled = false
                             error = "اطلاعات زیست‌سنجی دستگاه تغییر کرده است؛ با رمز اصلی وارد شوید."
-                        } catch (failure: Exception) {
+                        } catch (_: Exception) {
                             error = "ورود زیست‌سنجی در دسترس نیست؛ با رمز اصلی وارد شوید."
                         }
                     },
@@ -225,12 +228,14 @@ fun VaultGateScreen() {
             Spacer(Modifier.height(12.dp))
             Text(error!!, color = MaterialTheme.colorScheme.secondary)
         }
-        Spacer(Modifier.height(24.dp))
-        Text(
-            "شوون آفلاین است. رمز اصلی را فراموش نکنید؛ ورود زیست‌سنجی جایگزین رمز بازیابی نیست.",
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Start,
-            color = MaterialTheme.colorScheme.secondary
-        )
+        if (session == null) {
+            Spacer(Modifier.height(24.dp))
+            Text(
+                "شوون آفلاین است. رمز اصلی را فراموش نکنید؛ ورود زیست‌سنجی جایگزین رمز بازیابی نیست.",
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Start,
+                color = MaterialTheme.colorScheme.secondary
+            )
+        }
     }
 }
