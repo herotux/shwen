@@ -10,9 +10,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.sp\nimport io.github.herotux.shwen.R
 
 private val Forest = Color(0xFF23483D)
 private val ForestDeep = Color(0xFF18382F)
@@ -61,8 +62,8 @@ private val ShwenDarkColors = darkColorScheme(
     onError = Color(0xFF3B1110)
 )
 
-private val ShwenTypography = Typography(
-    displayLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = (-0.5).sp),
+private val ShwenFont = FontFamily(\n    Font(R.font.vazirmatn_regular, FontWeight.Normal),\n    Font(R.font.vazirmatn_medium, FontWeight.Medium),\n    Font(R.font.vazirmatn_semibold, FontWeight.SemiBold)\n)\n\nprivate val ShwenTypography = Typography(
+    displayLarge = TextStyle(fontFamily = ShwenFont, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = (-0.5).sp),
     displayMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 36.sp),
     headlineLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 32.sp),
     headlineMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 30.sp),
