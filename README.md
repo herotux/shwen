@@ -24,7 +24,7 @@ The initial vault-key lifecycle is implemented in the source tree:
 - Versioned envelope storage with atomic writes and password rotation
 - Optional Android Keystore wrapper prepared for strong-biometric authentication
 
-The BiometricPrompt screen, auto-lock policy, encrypted database/files, and portable backup are still under development. This is not yet a production-ready secure vault; do not store real documents until the release security gates pass.
+The BiometricPrompt screen, auto-lock policy, encrypted database/files, and portable backup are still under development. This is not yet a production-ready secure vault; do not store real documents until the release security gates pass. CI is configured to run unit tests, assemble the debug APK, and execute Android instrumentation tests.
 
 ## Technology
 
