@@ -1,6 +1,7 @@
 package io.github.herotux.shwen.ui
 
 import android.net.Uri
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,7 +42,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.util.UUID
+
+private data class PendingImageEdit(val bitmap: Bitmap, val documentId: String, val displayName: String)
 
 private enum class VaultTab(val title: String, val symbol: String) {
     HOME("خانه", "⌂"), DOCUMENTS("مدارک", "▤"), FAMILY("خانواده", "♧"), SETTINGS("تنظیمات", "⚙")
@@ -71,6 +76,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     val biometricStore = remember(context) { BiometricVaultKeyStore(context.applicationContext) }
     val activity = context as? FragmentActivity
     var pendingDocumentId by remember { mutableStateOf<String?>(null) }
+    var pendingImageEdit by remember { mutableStateOf<PendingImageEdit?>(null) }
     val attachmentStore = remember(context) {
         EncryptedAttachmentStore(
             encryptedDirectory = java.io.File(context.noBackupFilesDir, "attachments"),
@@ -128,28 +134,40 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         val documentId = pendingDocumentId
         pendingDocumentId = null
         if (uri != null && documentId != null) {
-            val db = database
-            if (db != null) scope.launch {
-                var newId: String? = null
-                try {
-                    withContext(Dispatchers.IO) {
-                        val id = UUID.randomUUID().toString().replace("-", "")
-                        newId = id
-                        val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
-                        val encrypted = input.use { attachmentStore.encrypt(session, id, it) }
-                        val name = uri.lastPathSegment?.substringAfterLast('/')?.take(120)?.takeIf { it.isNotBlank() } ?: "پیوست"
-                        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                        try {
-                            db.documentFiles.insert(DocumentFileEntity(id, documentId, id, name, mime, (encrypted.length() - 37L).coerceAtLeast(0L), System.currentTimeMillis()))
-                        } catch (failure: Exception) {
-                            attachmentStore.delete(id)
-                            throw failure
-                        }
+            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+            val name = uri.lastPathSegment?.substringAfterLast('/')?.take(120)?.takeIf { it.isNotBlank() } ?: "پیوست"
+            if (mime.startsWith("image/")) {
+                scope.launch {
+                    try {
+                        val bitmap = withContext(Dispatchers.IO) { decodeDocumentImage(uri, context) }
+                            ?: error("تصویر قابل خواندن نیست")
+                        pendingImageEdit = PendingImageEdit(bitmap, documentId, name)
+                    } catch (_: Exception) {
+                        status = "بازکردن تصویر برای ویرایش انجام نشد."
                     }
-                    status = "فایل با موفقیت رمزگذاری و ذخیره شد."
-                } catch (_: Exception) {
-                    newId?.let { withContext(Dispatchers.IO) { attachmentStore.delete(it) } }
-                    status = "ذخیره فایل انجام نشد. دوباره تلاش کن."
+                }
+            } else {
+                val db = database
+                if (db != null) scope.launch {
+                    var newId: String? = null
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val id = UUID.randomUUID().toString().replace("-", "")
+                            newId = id
+                            val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
+                            val encrypted = input.use { attachmentStore.encrypt(session, id, it) }
+                            try {
+                                db.documentFiles.insert(DocumentFileEntity(id, documentId, id, name, mime, (encrypted.length() - 37L).coerceAtLeast(0L), System.currentTimeMillis()))
+                            } catch (failure: Exception) {
+                                attachmentStore.delete(id)
+                                throw failure
+                            }
+                        }
+                        status = "فایل با موفقیت رمزگذاری و ذخیره شد."
+                    } catch (_: Exception) {
+                        newId?.let { withContext(Dispatchers.IO) { attachmentStore.delete(it) } }
+                        status = "ذخیره فایل انجام نشد. دوباره تلاش کن."
+                    }
                 }
             }
         }
@@ -294,6 +312,44 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             }
         }
     }
+    pendingImageEdit?.let { edit ->
+        DocumentImageEditor(
+            bitmap = edit.bitmap,
+            onCancel = { pendingImageEdit = null },
+            onSave = { editedBitmap ->
+                pendingImageEdit = null
+                val db = database
+                if (db != null) scope.launch {
+                    var newId: String? = null
+                    try {
+                        val bytes = ByteArrayOutputStream().use { output ->
+                            editedBitmap.compress(Bitmap.CompressFormat.JPEG, 92, output)
+                            output.toByteArray()
+                        }
+                        withContext(Dispatchers.IO) {
+                            val id = UUID.randomUUID().toString().replace("-", "")
+                            newId = id
+                            try {
+                                ByteArrayInputStream(bytes).use { attachmentStore.encrypt(session, id, it) }
+                                val displayName = edit.displayName.substringBeforeLast('.', edit.displayName) + ".jpg"
+                                db.documentFiles.insert(DocumentFileEntity(id, edit.documentId, id, displayName, "image/jpeg", bytes.size.toLong(), System.currentTimeMillis()))
+                            } catch (failure: Exception) {
+                                attachmentStore.delete(id)
+                                throw failure
+                            }
+                        }
+                        bytes.fill(0)
+                        status = "تصویر ویرایش و به‌صورت رمزگذاری‌شده ذخیره شد."
+                    } catch (_: Exception) {
+                        newId?.let { withContext(Dispatchers.IO) { attachmentStore.delete(it) } }
+                        status = "ذخیره تصویر ویرایش‌شده انجام نشد."
+                    }
+                }
+            }
+        )
+    }
+
+
 }
 
 @Composable
@@ -772,4 +828,15 @@ private fun SettingsRow(title: String, description: String) {
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+
+private fun decodeDocumentImage(uri: Uri, context: android.content.Context): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / sample > 2400 || bounds.outHeight / sample > 2400) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+    return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
 }
