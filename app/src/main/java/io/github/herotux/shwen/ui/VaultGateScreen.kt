@@ -92,7 +92,6 @@ fun VaultGateScreen() {
 
         if (session != null) {
             VaultHomeScreen(session = checkNotNull(session)) {
-                session?.close()
                 session = null
             }
         } else {
