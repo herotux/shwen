@@ -93,6 +93,11 @@ fun VaultGateScreen() {
         Spacer(Modifier.height(28.dp))
 
         if (session != null) {
+            VaultHomeScreen(session = checkNotNull(session)) {
+                session?.close()
+                session = null
+            }
+        } else if (false) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {
                     Text("گاوصندوق باز است", style = MaterialTheme.typography.headlineSmall)
