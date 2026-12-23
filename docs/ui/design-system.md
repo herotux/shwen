@@ -1,0 +1,81 @@
+# SHWEN — Premium Minimal UI Direction
+
+## Product character
+SHWEN is a private family document vault. Its interface should feel calm, discreet, dependable and premium—not like a file manager or a finance dashboard. Visual restraint is intentional: content and document status lead; decoration stays quiet.
+
+## Visual principles
+- Warm, paper-like surfaces instead of pure white.
+- Deep forest green as the single primary brand color.
+- Champagne is a rare accent for small highlights only; never use it for body text or critical actions.
+- Charcoal typography with clear hierarchy and generous line spacing.
+- Thin warm-gray dividers, restrained borders, almost no elevation.
+- One consistent outline icon family.
+- Short, subtle transitions; no decorative motion that delays tasks.
+- Persian and RTL are the default product experience. English remains supported as a language option.
+
+## Color tokens
+| Token | Light | Purpose |
+|---|---|---|
+| Brand | #23483D | Primary actions, brand mark |
+| Brand deep | #18382F | Pressed/strong brand surfaces |
+| Canvas | #F6F5F0 | App background |
+| Surface | #FFFDF9 | Cards and sheets |
+| Surface raised | #FFFFFF | Dialogs and elevated surfaces |
+| Ink | #242B27 | Main text |
+| Muted ink | #737A74 | Secondary text |
+| Border | #E7E5DE | Dividers and outlines |
+| Champagne | #B69A6B | Rare decorative accent |
+| Success | #34745B | Positive status |
+| Warning | #A56F35 | Caution |
+| Error | #A34E49 | Destructive/error state |
+
+Dark mode should use deep green-charcoal surfaces and preserve contrast; it must not simply invert the light palette.
+
+## Typography
+- Primary family: Vazirmatn, bundled locally in the APK (no network font loading).
+- Persian numerals and dates must be visually consistent.
+- Use regular for body, medium for controls, semibold for titles.
+- Avoid excessive bolding and oversized headings.
+- Typography scale: display 32/40, headline 24/32, title 18/26, body 14/24, label 12/18 (sp/line height).
+
+## Layout and components
+- Base spacing unit: 4dp; common rhythm 8, 12, 16, 24, 32.
+- Main screen horizontal inset: 20dp on compact phones.
+- Cards: 18–22dp corner radius, 1dp warm border, no heavy shadow.
+- Inputs: 14–16dp radius, calm filled surface, persistent labels and clear focus state.
+- Primary button: forest green, 52dp target height, 16dp radius.
+- Secondary action: text or low-emphasis outlined button; avoid competing filled buttons.
+- Bottom navigation: 4–5 primary destinations maximum; secondary areas live under “More”.
+- Bottom sheets and dialogs use the same surface, spacing and typography rules.
+
+## Information architecture
+1. Vault gate: brand, short reassurance, master-password field, one clear primary action, optional biometric action.
+2. Home: greeting and vault status; compact summary; next reminders; recent documents; quick add.
+3. People: family member list and member detail.
+4. Documents: categories, search/filter, document detail and encrypted attachments.
+5. Scanner: capture/import flow.
+6. Reminders: upcoming and expired documents.
+7. Settings & backup: security, appearance, language, export/restore.
+
+## Dashboard hierarchy
+1. Header: SHWEN wordmark and discreet lock state.
+2. One prominent but restrained summary of stored documents.
+3. “Upcoming” reminder section only when relevant.
+4. Recent documents as clean rows, not a wall of cards.
+5. Quick-add affordance that does not obscure navigation.
+
+## Accessibility and acceptance
+- RTL is forced for the Persian default locale, independent of the device language.
+- All interactive targets are at least 48dp.
+- Text/background contrast is checked in both themes.
+- No information is conveyed by color alone.
+- Small screens must not clip fields or buttons; keyboard and system picker flows remain intact.
+- Existing vault, database, attachment and biometric behavior must remain unchanged during visual refactoring.
+- No real personal documents are used in UI testing.
+
+## Delivery sequence
+1. Establish tokens, typography and RTL defaults.
+2. Redesign the vault gate and dashboard as the first two reference screens.
+3. Extract reusable components (buttons, fields, cards, section headers, document rows, empty states).
+4. Apply the system to people, document details, scanner, reminders and settings.
+5. Verify light/dark, RTL/LTR, compact screens and all existing security flows on a physical device.

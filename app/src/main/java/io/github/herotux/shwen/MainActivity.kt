@@ -2,16 +2,15 @@ package io.github.herotux.shwen
 
 import android.os.Bundle
 import androidx.activity.compose.setContent
-import androidx.fragment.app.FragmentActivity
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
+import androidx.fragment.app.FragmentActivity
 import io.github.herotux.shwen.ui.VaultGateScreen
+import io.github.herotux.shwen.ui.theme.ShwenTheme
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -21,15 +20,10 @@ class MainActivity : FragmentActivity() {
             android.view.WindowManager.LayoutParams.FLAG_SECURE,
             android.view.WindowManager.LayoutParams.FLAG_SECURE
         )
-        val isRtl = resources.configuration.locales[0]?.language in listOf("fa", "ar")
         setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            ) {
-                MaterialTheme {
-                    Surface(modifier = Modifier.fillMaxSize()) {
-                        VaultGateScreen()
-                    }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                ShwenTheme {
+                    VaultGateScreen()
                 }
             }
         }
