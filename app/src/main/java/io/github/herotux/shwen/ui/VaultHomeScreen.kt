@@ -8,6 +8,8 @@ import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -41,7 +43,7 @@ private enum class VaultTab(val title: String, val symbol: String) {
     HOME("خانه", "⌂"), DOCUMENTS("مدارک", "▤"), FAMILY("خانواده", "♧"), SETTINGS("تنظیمات", "⚙")
 }
 
-$Composable
+@Composable
 fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -57,6 +59,8 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var tab by remember { mutableStateOf(VaultTab.HOME) }
     var showDocumentDialog by remember { mutableStateOf(false) }
     var showPersonDialog by remember { mutableStateOf(false) }
+    var showSearchDialog by remember { mutableStateOf(false) }
+    var globalSearchQuery by remember { mutableStateOf("") }
     var biometricAvailable by remember { mutableStateOf(false) }
     var biometricEnrolled by remember { mutableStateOf(false) }
     val biometricStore = remember(context) { BiometricVaultKeyStore(context.applicationContext) }
@@ -94,7 +98,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         }
     }
     LaunchedEffect(database) {
-        val db = database ?: return$LaunchedEffect
+        val db = database ?: return@LaunchedEffect
         launch { db.people.observeActive().collect { people = it } }
         launch { db.documents.observeActive().collect { documents = it } }
         launch { db.documentFiles.observeAll().collect { files = it } }
@@ -188,7 +192,8 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             VaultTab.HOME -> DashboardPage(
                 modifier = Modifier.padding(padding), people = people, documents = documents, files = files, status = status,
                 onDocuments = { tab = VaultTab.DOCUMENTS }, onFamily = { tab = VaultTab.FAMILY },
-                onAddDocument = { showDocumentDialog = true }, onAddPerson = { showPersonDialog = true }, onLock = ::lockVault
+                onAddDocument = { showDocumentDialog = true }, onAddPerson = { showPersonDialog = true }, onLock = ::lockVault,
+                onSearch = { showSearchDialog = true }
             )
             VaultTab.DOCUMENTS -> DocumentsPage(Modifier.padding(padding), documents, files, { showDocumentDialog = true }, ::pickFile)
             VaultTab.FAMILY -> FamilyPage(Modifier.padding(padding), people, documents, { showPersonDialog = true })
@@ -243,13 +248,13 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     }
 
     if (showDocumentDialog) {
-        AddDocumentDialog(people, database != null, { showDocumentDialog = false }) { title, number, ownerId ->
+        AddDocumentDialog(people, database != null, { showDocumentDialog = false }) { title, number, ownerId, tags ->
             val db = database
             if (db != null) scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
                         val now = System.currentTimeMillis()
-                        db.documents.insert(DocumentEntity(UUID.randomUUID().toString(), "builtin-other", ownerId, title, number, null, null, null, null, now, now))
+                        db.documents.insert(DocumentEntity(UUID.randomUUID().toString(), "builtin-other", ownerId, title, number, null, null, null, null, now, now, tagsText = encodeDocumentTags(tags)))
                     }
                     status = "مدرک ثبت شد. حالا می‌توانی فایل آن را اضافه کنی."
                     showDocumentDialog = false
@@ -258,6 +263,13 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                     status = "ثبت مدرک انجام نشد."
                 }
             }
+        }
+    }
+    if (showSearchDialog) {
+        SearchDocumentsDialog(documents, files, globalSearchQuery, { globalSearchQuery = it }, { showSearchDialog = false }) { selectedId ->
+            showSearchDialog = false
+            tab = VaultTab.DOCUMENTS
+            status = documents.firstOrNull { it.id == selectedId }?.title ?: status
         }
     }
     if (showPersonDialog) {
@@ -279,11 +291,13 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     }
 }
 
-$Composable
+@Composable
 private fun DashboardPage(
     modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, files: List<DocumentFileEntity>,
-    status: String, onDocuments: () -> Unit, onFamily: () -> Unit, onAddDocument: () -> Unit, onAddPerson: () -> Unit, onLock: () -> Unit
+    status: String, onDocuments: () -> Unit, onFamily: () -> Unit, onAddDocument: () -> Unit, onAddPerson: () -> Unit, onLock: () -> Unit,
+    onSearch: () -> Unit
 ) {
+    var selectedDeckDocumentId by remember { mutableStateOf<String?>(null) }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -291,7 +305,10 @@ private fun DashboardPage(
                     Text("SHWEN", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     Text("جای امن چیزهای مهم", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = onLock) { Text("قفل گاوصندوق") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onSearch) { Text("⌕", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary) }
+                    TextButton(onClick = onLock) { Text("قفل گاوصندوق") }
+                }
             }
         }
         item {
@@ -318,11 +335,21 @@ private fun DashboardPage(
             }
         }
         item {
-            SectionHeading("آخرین مدارک", "مدارک ذخیره‌شده در گاوصندوق")
-            if (documents.isEmpty()) EmptyState("هنوز مدرکی ثبت نشده", "اولین مدرک خود را اضافه کن تا اینجا نمایش داده شود.", "ثبت اولین مدرک", onAddDocument)
-        }
-        items(documents.take(4), key = { it.id }) { doc ->
-            DocumentRow(doc, files.count { it.documentId == doc.id }, onDocuments)
+            SectionHeading("مدارک شما", "کارت‌ها را افقی مرور کن و برای دیدن جزئیات انتخابشان کن")
+            if (documents.isEmpty()) {
+                EmptyState("هنوز مدرکی ثبت نشده", "اولین مدرک خود را اضافه کن تا اینجا نمایش داده شود.", "ثبت اولین مدرک", onAddDocument)
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    items(documents.sortedByDescending { it.updatedAtEpochMillis }, key = { it.id }) { doc ->
+                        DocumentDeckCard(doc, files.count { it.documentId == doc.id }, selectedDeckDocumentId == doc.id) {
+                            selectedDeckDocumentId = if (selectedDeckDocumentId == doc.id) null else doc.id
+                        }
+                    }
+                }
+                documents.firstOrNull { it.id == selectedDeckDocumentId }?.let { selected ->
+                    SelectedDocumentPanel(selected, files.filter { it.documentId == selected.id }, onDocuments)
+                }
+            }
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -336,7 +363,7 @@ private fun DashboardPage(
     }
 }
 
-$Composable
+@Composable
 private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, files: List<DocumentFileEntity>, onAdd: () -> Unit, onAttach: (String) -> Unit) {
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         PageHeader("مدارک", "همه اسناد و فایل‌های مهم شما")
@@ -357,6 +384,7 @@ private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, f
                                 Text(if (attached.isEmpty()) "بدون فایل پیوست" else "${attached.size} فایل رمزگذاری‌شده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 TextButton(onClick = { onAttach(doc.id) }) { Text("افزودن فایل") }
                             }
+                            DocumentTagRow(doc)
                             attached.forEach { Text("• ${it.displayName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
@@ -366,7 +394,7 @@ private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, f
     }
 }
 
-$Composable
+@Composable
 private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, onAdd: () -> Unit) {
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         PageHeader("خانواده", "افرادی که مدارکشان در این گاوصندوق نگهداری می‌شود")
@@ -397,7 +425,7 @@ private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents
     }
 }
 
-$Composable
+@Composable
 private fun SettingsPage(modifier: Modifier, status: String, biometricAvailable: Boolean, biometricEnrolled: Boolean, onEnableBiometric: () -> Unit, onLock: () -> Unit) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { PageHeader("تنظیمات", "امنیت و وضعیت فضای شخصی") }
@@ -418,10 +446,11 @@ private fun SettingsPage(modifier: Modifier, status: String, biometricAvailable:
     }
 }
 
-$Composable
-private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDismiss: () -> Unit, onSave: (String, String?, String?) -> Unit) {
+@Composable
+private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDismiss: () -> Unit, onSave: (String, String?, String?, List<String>) -> Unit) {
     var title by remember { mutableStateOf("") }
     var number by remember { mutableStateOf("") }
+    var tagsInput by remember { mutableStateOf("") }
     var ownerId by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     AlertDialog(
@@ -432,6 +461,7 @@ private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDi
                 Text("اطلاعات پایه مدرک را وارد کن. فایل را بعد از ثبت اضافه می‌کنی.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("عنوان مدرک") }, singleLine = true)
                 OutlinedTextField(number, { number = it }, modifier = Modifier.fillMaxWidth(), label = { Text("شماره مدرک (اختیاری)") }, singleLine = true)
+                OutlinedTextField(tagsInput, { tagsInput = it }, modifier = Modifier.fillMaxWidth(), label = { Text("برچسب‌ها") }, placeholder = { Text("مثلاً هویتی، شخصی، مهم") }, supportingText = { Text("برچسب‌ها را با ویرگول از هم جدا کن.") })
                 Box {
                     OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(people.firstOrNull { it.id == ownerId }?.displayName ?: "بدون تعیین صاحب مدرک")
@@ -443,12 +473,12 @@ private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDi
                 }
             }
         },
-        confirmButton = { Button(enabled = enabled && title.isNotBlank(), onClick = { onSave(title.trim(), number.trim().ifBlank { null }, ownerId) }) { Text("ثبت مدرک") } },
+        confirmButton = { Button(enabled = enabled && title.isNotBlank(), onClick = { onSave(title.trim(), number.trim().ifBlank { null }, ownerId, tagsInput.split(',', '،').map { it.trim() }.filter { it.isNotBlank() }.distinct()) }) { Text("ثبت مدرک") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
 }
 
-$Composable
+@Composable
 private fun AddPersonDialog(enabled: Boolean, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
     AlertDialog(
@@ -460,21 +490,21 @@ private fun AddPersonDialog(enabled: Boolean, onDismiss: () -> Unit, onSave: (St
     )
 }
 
-$Composable
+@Composable
 private fun PageHeader(title: String, subtitle: String) {
     Column(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(title, style = MaterialTheme.typography.headlineLarge)
         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
-$Composable
+@Composable
 private fun SectionHeading(title: String, subtitle: String) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, style = MaterialTheme.typography.titleLarge)
         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
-$Composable
+@Composable
 private fun SummaryCard(label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
     Card(modifier.clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -483,7 +513,7 @@ private fun SummaryCard(label: String, value: String, modifier: Modifier, onClic
         }
     }
 }
-$Composable
+@Composable
 private fun QuickAction(symbol: String, label: String, modifier: Modifier, onClick: () -> Unit) {
     Card(modifier.clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -492,7 +522,7 @@ private fun QuickAction(symbol: String, label: String, modifier: Modifier, onCli
         }
     }
 }
-$Composable
+@Composable
 private fun DocumentRow(document: DocumentEntity, attachmentCount: Int, onClick: (() -> Unit)?) {
     val rowModifier = if (onClick == null) Modifier else Modifier.clickable { onClick() }
     Row(Modifier.fillMaxWidth().then(rowModifier), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -502,11 +532,12 @@ private fun DocumentRow(document: DocumentEntity, attachmentCount: Int, onClick:
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(document.title, style = MaterialTheme.typography.titleMedium)
             Text(if (document.documentNumber.isNullOrBlank()) "مدرک شخصی" else "شماره: ${document.documentNumber}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            DocumentTagRow(document)
         }
         Text("${attachmentCount} فایل", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
-$Composable
+@Composable
 private fun EmptyState(title: String, description: String, action: String, onAction: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(64.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
@@ -517,7 +548,115 @@ private fun EmptyState(title: String, description: String, action: String, onAct
         Button(onClick = onAction) { Text(action) }
     }
 }
-$Composable
+
+@Composable
+private fun DocumentDeckCard(document: DocumentEntity, fileCount: Int, selected: Boolean, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.width(if (selected) 270.dp else 218.dp).height(if (selected) 190.dp else 154.dp).animateContentSize().clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface),
+        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("SHWEN", style = MaterialTheme.typography.labelMedium, color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = .8f) else MaterialTheme.colorScheme.primary)
+                Text("▤", style = MaterialTheme.typography.titleLarge, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(document.title, style = MaterialTheme.typography.titleLarge, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, maxLines = 2)
+                Text(if (document.documentNumber.isNullOrBlank()) "مدرک شخصی" else document.documentNumber, style = MaterialTheme.typography.bodySmall, color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = .75f) else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            Text(fileCount.toString() + " فایل · " + decodeDocumentTags(document.tagsText).size + " برچسب", style = MaterialTheme.typography.labelSmall, color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = .8f) else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SelectedDocumentPanel(document: DocumentEntity, files: List<DocumentFileEntity>, onOpenAll: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.extraLarge) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("مدرک انتخاب‌شده", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(document.title, style = MaterialTheme.typography.headlineSmall)
+            if (!document.documentNumber.isNullOrBlank()) Text("شماره: " + document.documentNumber, style = MaterialTheme.typography.bodyMedium)
+            DocumentTagRow(document)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text(if (files.isEmpty()) "هنوز فایلی برای این مدرک ثبت نشده." else "فایل‌های پیوست", style = MaterialTheme.typography.titleSmall)
+            files.forEach { Text("• " + it.displayName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            TextButton(onClick = onOpenAll, modifier = Modifier.align(Alignment.End)) { Text("رفتن به همه مدارک") }
+        }
+    }
+}
+
+@Composable
+private fun DocumentTagRow(document: DocumentEntity) {
+    val tags = decodeDocumentTags(document.tagsText)
+    if (tags.isNotEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            tags.take(4).forEach { tag ->
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Text(tag, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+            }
+        }
+    }
+}
+
+private fun encodeDocumentTags(tags: List<String>): String =
+    org.json.JSONArray(tags.map { it.trim() }.filter { it.isNotBlank() }.distinct()).toString()
+
+private fun decodeDocumentTags(raw: String): List<String> = try {
+    val json = org.json.JSONArray(raw)
+    (0 until json.length()).mapNotNull { json.optString(it).takeIf(String::isNotBlank) }
+} catch (_: Exception) { emptyList() }
+
+@Composable
+private fun SearchDocumentsDialog(
+    documents: List<DocumentEntity>,
+    files: List<DocumentFileEntity>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit
+) {
+    val normalized = query.trim()
+    val results = remember(documents, normalized) {
+        if (normalized.isBlank()) emptyList() else documents.filter { doc ->
+            doc.title.contains(normalized, ignoreCase = true) ||
+                doc.documentNumber.orEmpty().contains(normalized, ignoreCase = true) ||
+                decodeDocumentTags(doc.tagsText).any { it.contains(normalized, ignoreCase = true) }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("جست‌وجوی مدارک") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = query, onValueChange = onQueryChange, modifier = Modifier.fillMaxWidth(),
+                    singleLine = true, label = { Text("عنوان، شماره یا برچسب") },
+                    trailingIcon = { Text("⌕", modifier = Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.titleLarge) }
+                )
+                if (normalized.isBlank()) {
+                    Text("نام مدرک، شماره یا یکی از برچسب‌های آن را بنویس.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (results.isEmpty()) {
+                    Text("مدرکی با این مشخصات پیدا نشد.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(results, key = { it.id }) { doc ->
+                            Column(Modifier.fillMaxWidth().clickable { onSelect(doc.id) }.padding(vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                DocumentRow(doc, files.count { it.documentId == doc.id }, null)
+                                DocumentTagRow(doc)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
+    )
+}
+
+@Composable
 private fun SettingsRow(title: String, description: String) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
