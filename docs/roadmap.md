@@ -17,7 +17,7 @@ This roadmap is the source of truth for delivery order. Work is tracked in GitHu
 - [x] Add Android Gradle and Compose bootstrap
 - [x] Add Persian and English resource baselines
 - [x] Document architecture and security requirements
-- [ ] Verify clean build in CI after the emulator-free workflow change
+- [x] Verify baseline CI without an emulator: unit tests, debug APK assembly, and artifact upload passed in [run #49](https://github.com/herotux/shwen/actions/runs/51274354841); latest security changes are being re-verified in [run #54](https://github.com/herotux/shwen/actions/runs/51274927531)
 - [ ] Add Gradle wrapper binaries, pin distribution checksum, and validate clean-checkout build (Issue [#10](https://github.com/herotux/shwen/issues/10))
 
 ## Phase 2 — Vault and key lifecycle
@@ -32,7 +32,7 @@ Tracking: [Issue #3 — Security gate](https://github.com/herotux/shwen/issues/3
 - [x] BiometricPrompt enrollment and unlock flow with master-password fallback
 - [x] Lock the in-memory session when the app leaves the foreground
 - [x] Protect app snapshots in the task switcher with FLAG_SECURE
-- [ ] Verify CI unit tests and APK artifact for the latest workflow commit
+- [ ] Verify CI unit tests and APK artifact for the latest security-hardening commit ([run #54](https://github.com/herotux/shwen/actions/runs/51274927531))
 - [ ] Verify strong-biometric behavior and Keystore backing on a physical device
 - [ ] Add configurable idle-timeout locking and lifecycle/memory stress tests
 - [ ] Complete cryptographic implementation review and threat-model remediation
