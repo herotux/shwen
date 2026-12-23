@@ -106,11 +106,13 @@ class EncryptedAttachmentStore(
         val idBytes = encodeAttachmentId(attachmentId)
         val key = VaultSubkeyDeriver.derive(session, VaultKeyPurpose.ATTACHMENTS)
         val source = encryptedFile(attachmentId)
-        val temporary = createTemporaryFile()
+        var temporary: File? = null
         var completed = false
         var output: FileOutputStream? = null
 
         try {
+            val createdTemporary = createTemporaryFile()
+            temporary = createdTemporary
             FileInputStream(source).use { input ->
                 val header = ByteArray(HEADER_BYTES)
                 readFully(input, header)
@@ -126,7 +128,7 @@ class EncryptedAttachmentStore(
                     )
                     cipher.updateAAD(aad)
 
-                    val stream = FileOutputStream(temporary)
+                    val stream = FileOutputStream(createdTemporary)
                     output = stream
                     val buffer = ByteArray(COPY_BUFFER_BYTES)
                     try {
@@ -159,12 +161,12 @@ class EncryptedAttachmentStore(
                 }
             }
             completed = true
-            return DecryptedAttachment(temporary)
+            return DecryptedAttachment(checkNotNull(temporary))
         } finally {
             output?.close()
             key.fill(0)
             idBytes.fill(0)
-            if (!completed) temporary.delete()
+            if (!completed) temporary?.delete()
         }
     }
 
@@ -215,7 +217,7 @@ class EncryptedAttachmentStore(
         for (index in MAGIC.indices) {
             if (header[index] != MAGIC[index]) throw AttachmentFormatException()
         }
-        if (header[MAGIC.size].toInt() and 0xff != FORMAT_VERSION) {
+        if ((header[MAGIC.size].toInt() and 0xff) != FORMAT_VERSION) {
             throw AttachmentFormatException()
         }
     }
