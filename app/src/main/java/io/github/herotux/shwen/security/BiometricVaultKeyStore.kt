@@ -252,8 +252,16 @@ class BiometricVaultKeyStore(context: Context) {
 class BiometricUnlockRequest internal constructor(
     val cipher: Cipher,
     private val encryptedVaultKey: ByteArray
-) {
+) : AutoCloseable {
     private var consumed = false
+
+    @Synchronized
+    override fun close() {
+        if (!consumed) {
+            consumed = true
+            encryptedVaultKey.fill(0)
+        }
+    }
 
     @Synchronized
     fun complete(): VaultSession {
