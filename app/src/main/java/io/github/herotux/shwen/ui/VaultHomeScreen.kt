@@ -351,7 +351,7 @@ private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, f
                     val attached = files.filter { it.documentId == doc.id }
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            DocumentRow(doc, attached.size, {})
+                            DocumentRow(doc, attached.size, null)
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (attached.isEmpty()) "بدون فایل پیوست" else "${attached.size} فایل رمزگذاری‌شده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -493,8 +493,9 @@ private fun QuickAction(symbol: String, label: String, modifier: Modifier, onCli
     }
 }
 $Composable
-private fun DocumentRow(document: DocumentEntity, attachmentCount: Int, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun DocumentRow(document: DocumentEntity, attachmentCount: Int, onClick: (() -> Unit)?) {
+    val rowModifier = if (onClick == null) Modifier else Modifier.clickable { onClick() }
+    Row(Modifier.fillMaxWidth().then(rowModifier), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
             Text("▤", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
