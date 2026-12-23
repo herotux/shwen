@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">SHWEN</string>
+    <string name="app_tagline">A safe place for what matters</string>
+    <string name="home_title">Your document vault</string>
+    <string name="home_subtitle">Keep important documents safe and organized.</string>
+    <string name="setup_status">The app foundation is being prepared</string>
+    <string name="offline_label">Fully offline</string>
+    <string name="security_label">Privacy first</string>
+</resources>
