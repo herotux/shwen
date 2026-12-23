@@ -357,7 +357,7 @@ private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, f
                                 Text(if (attached.isEmpty()) "بدون فایل پیوست" else "${attached.size} فایل رمزگذاری‌شده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 TextButton(onClick = { onAttach(doc.id) }) { Text("افزودن فایل") }
                             }
-                            attached.forEach { Text("• $\{it.displayName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            attached.forEach { Text("• ${it.displayName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
                 }
