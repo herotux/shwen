@@ -39,8 +39,12 @@ This checklist is for checks that cannot be established by JVM unit tests or APK
 - [ ] Verify TRUNCATE journal mode leaves no persistent WAL/SHM files after close; if sidecars appear, inspect and document their contents.
 - [ ] Lock the vault through the actual app lifecycle; verify the database handle closes before the vault session is cleared and DAO use after close fails.
 - [ ] Verify repeated close is safe and the same database handle cannot be reused after lock.
-- [ ] Confirm attachment files are encrypted before persistent write.
-- [ ] Confirm cancelled/failed capture removes temporary plaintext files.
+- [ ] Confirm attachment files are encrypted before persistent write; inspect encrypted bytes for a unique test-only plaintext sentinel.
+- [ ] Verify a large attachment is encrypted/decrypted in bounded-memory streaming operation.
+- [ ] Verify wrong vault key, modified ciphertext, modified header, truncated file and unsupported format all fail closed.
+- [ ] Verify authenticated decryption does not return a plaintext handle before GCM tag validation succeeds.
+- [ ] Verify closing the decrypted attachment deletes its private-cache plaintext file; verify failed decryption removes partial plaintext.
+- [ ] Confirm cancelled/failed capture removes temporary plaintext files, including after app restart where feasible.
 
 ## Camera, PDF and reminders (after implementation)
 
