@@ -52,6 +52,11 @@ android {
 }
 
 dependencies {
+    implementation(libs.bouncy.castle)
+
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.ext.junit)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
