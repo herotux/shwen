@@ -100,7 +100,7 @@ class SqlCipherRoomVerificationTest {
         directory.deleteRecursively()
     }
 
-    private fun openDatabase(file: File, passphrase: ByteArray): VaultDatabaseHandle {
+    private fun openDatabase(file: File, passphrase: ByteArray): VaultDatabaseHandleAccess {
         val factory = SessionBoundSqlCipherOpenHelperFactory(passphrase) { ownedKey ->
             SqlCipherNativeLibrary.load()
             net.zetetic.database.sqlcipher.SupportOpenHelperFactory(ownedKey)
