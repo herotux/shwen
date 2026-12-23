@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -52,6 +53,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val currentDatabase by rememberUpdatedState(database)
     var database by remember { mutableStateOf<VaultDatabaseHandle?>(null) }
     var people by remember { mutableStateOf(emptyList<PersonEntity>()) }
     var documents by remember { mutableStateOf(emptyList<DocumentEntity>()) }
@@ -96,10 +98,10 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         launch { db.documentFiles.observeAll().collect { files = it } }
     }
 
-    DisposableEffect(database, lifecycleOwner) {
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                database?.close()
+                currentDatabase?.close()
                 database = null
                 onLock()
             }
@@ -107,7 +109,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            database?.close()
+            currentDatabase?.close()
         }
     }
 
