@@ -255,6 +255,7 @@ fun VaultGateScreen() {
                                         }
                                     }
                                     override fun onAuthenticationError(code: Int, message: CharSequence) {
+                                        request?.close()
                                         error = "ورود با زیست‌سنجی انجام نشد؛ از رمز اصلی استفاده کنید."
                                     }
                                 }
