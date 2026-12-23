@@ -3,7 +3,6 @@ package io.github.herotux.shwen.security
 import android.content.Context
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator
 import org.bouncycastle.crypto.params.Argon2Parameters
-import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
@@ -49,6 +48,7 @@ class VaultKeyManager(context: Context) {
     @Synchronized
     fun unlock(password: CharArray): VaultSession {
         try {
+            if (password.size > MAX_PASSWORD_LENGTH) throw VaultPasswordTooLongException()
             if (!store.exists()) throw VaultNotInitializedException()
             val envelope = VaultEnvelope.decode(store.read())
             val wrappingKey = deriveWrappingKey(password, envelope)
