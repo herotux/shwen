@@ -1,0 +1,244 @@
+package io.github.herotux.shwen.ui
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import io.github.herotux.shwen.data.attachment.EncryptedAttachmentStore
+import io.github.herotux.shwen.data.database.VaultDatabaseHandle
+import io.github.herotux.shwen.data.database.entity.DocumentEntity
+import io.github.herotux.shwen.data.database.entity.DocumentFileEntity
+import io.github.herotux.shwen.data.database.entity.DocumentTypeEntity
+import io.github.herotux.shwen.data.database.entity.PersonEntity
+import io.github.herotux.shwen.security.VaultSession
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+@Composable
+fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var database by remember { mutableStateOf<VaultDatabaseHandle?>(null) }
+    var people by remember { mutableStateOf(emptyList<PersonEntity>()) }
+    var documents by remember { mutableStateOf(emptyList<DocumentEntity>()) }
+    var files by remember { mutableStateOf(emptyList<DocumentFileEntity>()) }
+    var personName by remember { mutableStateOf("") }
+    var documentTitle by remember { mutableStateOf("") }
+    var documentNumber by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("در حال آماده‌سازی گاوصندوق…") }
+    var pendingDocumentId by remember { mutableStateOf<String?>(null) }
+    val attachmentStore = remember(context) {
+        EncryptedAttachmentStore(
+            encryptedDirectory = java.io.File(context.noBackupFilesDir, "attachments"),
+            temporaryDirectory = java.io.File(context.cacheDir, "attachment-previews")
+        )
+    }
+
+    LaunchedEffect(session) {
+        try {
+            val opened = withContext(Dispatchers.IO) {
+                attachmentStore.cleanupTemporaryFiles()
+                VaultDatabaseHandle.open(context.applicationContext, session)
+            }
+            database = opened
+            withContext(Dispatchers.IO) {
+                if (opened.documentTypes.findById("builtin-other") == null) {
+                    val now = System.currentTimeMillis()
+                    opened.documentTypes.insert(
+                        DocumentTypeEntity("builtin-other", "other", "سایر مدارک", "general", true, now, now)
+                    )
+                }
+            }
+            status = "گاوصندوق آماده است. برای آزمایش از اطلاعات ساختگی استفاده کن."
+        } catch (_: Exception) {
+            status = "بازکردن فضای مدارک انجام نشد. گاوصندوق را قفل و دوباره باز کن."
+        }
+    }
+
+    LaunchedEffect(database) {
+        val db = database ?: return@LaunchedEffect
+        launch { db.people.observeActive().collect { people = it } }
+        launch { db.documents.observeActive().collect { documents = it } }
+        launch { db.documentFiles.observeAll().collect { files = it } }
+    }
+
+    DisposableEffect(database) {
+        onDispose { database?.close() }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        val documentId = pendingDocumentId
+        pendingDocumentId = null
+        if (uri != null && documentId != null) {
+            val db = database
+            if (db != null) scope.launch {
+                var newId: String? = null
+                try {
+                    withContext(Dispatchers.IO) {
+                        val id = UUID.randomUUID().toString().replace("-", "")
+                        newId = id
+                        val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
+                        val encrypted = input.use { attachmentStore.encrypt(session, id, it) }
+                        val name = uri.lastPathSegment?.substringAfterLast('/')?.take(120)?.takeIf { it.isNotBlank() } ?: "پیوست"
+                        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                        try {
+                            db.documentFiles.insert(
+                                DocumentFileEntity(id, documentId, id, name, mime, (encrypted.length() - 37L).coerceAtLeast(0L), System.currentTimeMillis())
+                            )
+                        } catch (failure: Exception) {
+                            attachmentStore.delete(id)
+                            throw failure
+                        }
+                    }
+                    status = "پیوست با موفقیت رمزگذاری و ذخیره شد."
+                } catch (_: Exception) {
+                    newId?.let { withContext(Dispatchers.IO) { attachmentStore.delete(it) } }
+                    status = "ذخیرهٔ پیوست انجام نشد. فایل دیگری را امتحان کن."
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text("SHWEN", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                Text("جای امن چیزهای مهم")
+            }
+            OutlinedButton(onClick = onLock) { Text("قفل گاوصندوق") }
+        }
+        Card {
+            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                SummaryValue("اعضای خانواده", people.size.toString())
+                SummaryValue("مدارک", documents.size.toString())
+                SummaryValue("پیوست‌ها", files.size.toString())
+            }
+        }
+        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+
+        Card {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("افزودن عضو خانواده", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(personName, { personName = it }, Modifier.fillMaxWidth(), label = { Text("نام و نام خانوادگی") }, singleLine = true)
+                Button(
+                    enabled = database != null && personName.isNotBlank(),
+                    onClick = {
+                        val name = personName.trim()
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    val now = System.currentTimeMillis()
+                                    database?.people?.insert(PersonEntity(UUID.randomUUID().toString(), name, null, now, now))
+                                }
+                                personName = ""
+                                status = "عضو خانواده ثبت شد."
+                            } catch (_: Exception) { status = "ثبت عضو خانواده انجام نشد." }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("ثبت عضو") }
+            }
+        }
+
+        Card {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("ثبت مدرک", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(documentTitle, { documentTitle = it }, Modifier.fillMaxWidth(), label = { Text("عنوان مدرک") }, singleLine = true)
+                OutlinedTextField(documentNumber, { documentNumber = it }, Modifier.fillMaxWidth(), label = { Text("شماره مدرک (اختیاری)") }, singleLine = true)
+                Button(
+                    enabled = database != null && documentTitle.isNotBlank(),
+                    onClick = {
+                        val title = documentTitle.trim()
+                        val number = documentNumber.trim().ifBlank { null }
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    val now = System.currentTimeMillis()
+                                    database?.documents?.insert(
+                                        DocumentEntity(UUID.randomUUID().toString(), "builtin-other", null, title, number, null, null, null, null, now, now)
+                                    )
+                                }
+                                documentTitle = ""
+                                documentNumber = ""
+                                status = "مدرک ثبت شد. حالا می‌توانی فایل آن را اضافه کنی."
+                            } catch (_: Exception) { status = "ثبت مدرک انجام نشد." }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("ثبت مدرک") }
+            }
+        }
+
+        Text("مدارک ثبت‌شده", style = MaterialTheme.typography.titleLarge)
+        if (documents.isEmpty()) Text("هنوز مدرکی ثبت نشده است.", color = MaterialTheme.colorScheme.secondary)
+        documents.forEach { document ->
+            val attachments = files.filter { it.documentId == document.id }
+            Card {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(document.title, style = MaterialTheme.typography.titleMedium)
+                    document.documentNumber?.let { Text("شماره: $it", style = MaterialTheme.typography.bodySmall) }
+                    Text("پیوست رمزگذاری‌شده: ${attachments.size}", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(
+                        enabled = database != null,
+                        onClick = { pendingDocumentId = document.id; importLauncher.launch(arrayOf("*/*")) }
+                    ) { Text("افزودن فایل") }
+                    attachments.forEach { attachment ->
+                        Text("• ${attachment.displayName} (${attachment.sizeBytes} بایت)")
+                    }
+                }
+            }
+        }
+        if (people.isNotEmpty()) {
+            HorizontalDivider()
+            Text("اعضای خانواده", style = MaterialTheme.typography.titleLarge)
+            people.forEach { Text("• ${it.displayName}") }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "این نسخه برای آزمایش با اطلاعات ساختگی است. پشتیبان‌گیری و بازیابی هنوز آماده نیست؛ مدارک واقعی را وارد نکن.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+}
+
+@Composable
+private fun SummaryValue(label: String, value: String) {
+    Column {
+        Text(value, style = MaterialTheme.typography.headlineSmall)
+        Text(label, style = MaterialTheme.typography.labelSmall)
+    }
+}
