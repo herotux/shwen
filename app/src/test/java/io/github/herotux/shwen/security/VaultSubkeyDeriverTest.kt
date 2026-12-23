@@ -17,36 +17,34 @@ class VaultSubkeyDeriverTest {
                 "34007208d5b887185865"
         )
 
-        val actual = VaultSubkeyDeriver.hkdfSha256(
-            inputKeyMaterial = ikm,
-            salt = salt,
-            info = info,
-            outputLength = 42
-        )
-
-        assertArrayEquals(expected, actual)
-        ikm.fill(0)
-        salt.fill(0)
-        info.fill(0)
-        actual.fill(0)
+        val actual = VaultSubkeyDeriver.hkdfSha256(ikm, salt, info, 42)
+        try {
+            assertArrayEquals(expected, actual)
+        } finally {
+            ikm.fill(0)
+            salt.fill(0)
+            info.fill(0)
+            expected.fill(0)
+            actual.fill(0)
+        }
     }
 
     @Test
     fun databaseAndAttachmentKeysAreDomainSeparated() {
         val session = VaultSession(ByteArray(32) { it.toByte() })
-
         val databaseKey = VaultSubkeyDeriver.derive(session, VaultKeyPurpose.DATABASE)
         val attachmentKey = VaultSubkeyDeriver.derive(session, VaultKeyPurpose.ATTACHMENTS)
+        val repeatedDatabaseKey = VaultSubkeyDeriver.derive(session, VaultKeyPurpose.DATABASE)
 
-        assertFalse(databaseKey.contentEquals(attachmentKey))
-        assertArrayEquals(
-            databaseKey,
-            VaultSubkeyDeriver.derive(session, VaultKeyPurpose.DATABASE)
-        )
-
-        databaseKey.fill(0)
-        attachmentKey.fill(0)
-        session.close()
+        try {
+            assertFalse(databaseKey.contentEquals(attachmentKey))
+            assertArrayEquals(databaseKey, repeatedDatabaseKey)
+        } finally {
+            databaseKey.fill(0)
+            attachmentKey.fill(0)
+            repeatedDatabaseKey.fill(0)
+            session.close()
+        }
     }
 
     @Test
