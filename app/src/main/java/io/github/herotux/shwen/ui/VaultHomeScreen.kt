@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -89,6 +91,15 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var tourCompleted by remember { mutableStateOf(onboardingPreferences.getBoolean("dashboard_tour_completed", false)) }
     var tourStep by remember { mutableStateOf<Int?>(null) }
     val tourTargets = remember { mutableStateMapOf<String, Rect>() }
+    val tourRequesters = remember {
+        mapOf(
+            "dashboard" to BringIntoViewRequester(),
+            "summary" to BringIntoViewRequester(),
+            "family" to BringIntoViewRequester(),
+            "add-document" to BringIntoViewRequester(),
+            "documents" to BringIntoViewRequester()
+        )
+    }
     var biometricAvailable by remember { mutableStateOf(false) }
     var biometricEnrolled by remember { mutableStateOf(false) }
     val biometricStore = remember(context) { BiometricVaultKeyStore(context.applicationContext) }
@@ -127,6 +138,12 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         } catch (_: Exception) {
             status = "بازکردن فضای مدارک انجام نشد. گاوصندوق را قفل و دوباره باز کن."
         }
+    }
+
+    LaunchedEffect(tourStep) {
+        val activeStep = tourStep ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(100)
+        tourRequesters[GuidedTourSteps[activeStep].targetKey]?.bringIntoView()
     }
 
     LaunchedEffect(database) {
@@ -196,7 +213,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(
-            Modifier.fillMaxWidth().onGloballyPositioned { tourTargets["dashboard"] = it.boundsInRoot() },
+            Modifier.fillMaxWidth().bringIntoViewRequester(tourRequesters.getValue("dashboard")).onGloballyPositioned { tourTargets["dashboard"] = it.boundsInRoot() },
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
@@ -213,7 +230,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             }) { Text("قفل گاوصندوق") }
             }
         }
-        Card(modifier = Modifier.onGloballyPositioned { tourTargets["summary"] = it.boundsInRoot() }) {
+        Card(modifier = Modifier.bringIntoViewRequester(tourRequesters.getValue("summary")).onGloballyPositioned { tourTargets["summary"] = it.boundsInRoot() }) {
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 SummaryValue("اعضای خانواده", people.size.toString())
                 SummaryValue("مدارک", documents.size.toString())
@@ -272,7 +289,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             Text("ورود با اثر انگشت روی این دستگاه فعال است.", style = MaterialTheme.typography.bodySmall)
         }
 
-        Card(modifier = Modifier.onGloballyPositioned { tourTargets["family"] = it.boundsInRoot() }) {
+        Card(modifier = Modifier.bringIntoViewRequester(tourRequesters.getValue("family")).onGloballyPositioned { tourTargets["family"] = it.boundsInRoot() }) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("افزودن عضو خانواده", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(personName, { personName = it }, Modifier.fillMaxWidth(), label = { Text("نام و نام خانوادگی") }, singleLine = true)
@@ -296,7 +313,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             }
         }
 
-        Card(modifier = Modifier.onGloballyPositioned { tourTargets["add-document"] = it.boundsInRoot() }) {
+        Card(modifier = Modifier.bringIntoViewRequester(tourRequesters.getValue("add-document")).onGloballyPositioned { tourTargets["add-document"] = it.boundsInRoot() }) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("ثبت مدرک", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(documentTitle, { documentTitle = it }, Modifier.fillMaxWidth(), label = { Text("عنوان مدرک") }, singleLine = true)
@@ -327,7 +344,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
 
         Text(
             "مدارک ثبت‌شده",
-            modifier = Modifier.onGloballyPositioned { tourTargets["documents"] = it.boundsInRoot() },
+            modifier = Modifier.bringIntoViewRequester(tourRequesters.getValue("documents")).onGloballyPositioned { tourTargets["documents"] = it.boundsInRoot() },
             style = MaterialTheme.typography.titleLarge
         )
         if (documents.isEmpty()) Text("هنوز مدرکی ثبت نشده است.", color = MaterialTheme.colorScheme.secondary)
