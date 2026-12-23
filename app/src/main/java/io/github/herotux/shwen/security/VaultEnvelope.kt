@@ -49,7 +49,6 @@ internal data class VaultEnvelope(
 
         private const val MAGIC = 0x53485756 // SHWV
         private const val MAX_ENVELOPE_BYTES = 1024
-        private const val MAX_MEMORY_KIB = 256 * 1024
 
         fun encode(envelope: VaultEnvelope): ByteArray {
             validate(envelope)
@@ -132,12 +131,13 @@ internal data class VaultEnvelope(
             ) {
                 throw VaultEnvelopeFormatException("Unsupported vault envelope version")
             }
-            if (envelope.iterations !in 2..10 ||
-                envelope.memoryKiB !in (32 * 1024)..MAX_MEMORY_KIB ||
-                envelope.parallelism !in 1..4 ||
-                envelope.memoryKiB < 8 * envelope.parallelism
+            // Format v1 accepts only the parameters emitted by this app version.
+            // Never let an untrusted envelope request excessive KDF memory or CPU.
+            if (envelope.iterations != ARGON2_ITERATIONS ||
+                envelope.memoryKiB != ARGON2_MEMORY_KIB ||
+                envelope.parallelism != ARGON2_PARALLELISM
             ) {
-                throw VaultEnvelopeFormatException("Unsafe KDF parameters")
+                throw VaultEnvelopeFormatException("Unsupported KDF parameters")
             }
             if (envelope.salt.size != SALT_BYTES ||
                 envelope.nonce.size != NONCE_BYTES ||
