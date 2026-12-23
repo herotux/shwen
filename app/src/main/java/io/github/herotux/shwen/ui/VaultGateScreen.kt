@@ -92,9 +92,15 @@ fun VaultGateScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .then(if (session == null) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center
+            .background(MaterialTheme.colorScheme.background)
+            .then(
+                if (session == null) {
+                    Modifier.verticalScroll(rememberScrollState()).padding(24.dp)
+                } else {
+                    Modifier
+                }
+            ),
+        verticalArrangement = if (session == null) Arrangement.Center else Arrangement.Top
     ) {
         if (session == null && (initialized || welcomeCompleted)) {
             Text(
