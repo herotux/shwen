@@ -42,7 +42,7 @@ Tracking: [Issue #3 — Security gate](https://github.com/herotux/shwen/issues/3
 Tracking: [Issue #4 — Room, SQLCipher and database-key lifecycle](https://github.com/herotux/shwen/issues/4)
 
 - [ ] Initial Room entities and DAO contracts (people, document types, documents, custom fields; CI/runtime verification pending)
-- [ ] Room schema export committed and migration tests (schema generation configured; generated schema and migration coverage still pending)
+- [ ] Room schema export committed and migration tests (version-1 schema committed; migration coverage still pending)
 - [ ] SQLCipher-backed Room entry point and vault-scoped close lifecycle implemented (runtime verification pending)
 - [ ] Encrypted attachment storage
 - [ ] Database integrity, corruption, wrong-key and interrupted-migration tests
