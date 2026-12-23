@@ -79,6 +79,7 @@ object CardImageProcessor {
         val warped = Mat()
         val adjusted = Mat()
         val rotated = Mat()
+        val grayOutput = Mat()
         val srcPoints = org.opencv.core.MatOfPoint2f(*corners.toTypedArray())
         val dstPoints = org.opencv.core.MatOfPoint2f(
             Point(0.0, 0.0), Point((width - 1).toDouble(), 0.0),
@@ -89,8 +90,9 @@ object CardImageProcessor {
             Utils.bitmapToMat(bitmap, source)
             Imgproc.warpPerspective(source, warped, transform, Size(width.toDouble(), height.toDouble()))
             Core.convertScaleAbs(warped, adjusted, contrast.coerceIn(0.5, 2.0), brightness.coerceIn(-100.0, 100.0))
-            if (grayscale) Imgproc.cvtColor(adjusted, adjusted, Imgproc.COLOR_RGBA2GRAY).also {
-                Imgproc.cvtColor(adjusted, adjusted, Imgproc.COLOR_GRAY2RGBA)
+            if (grayscale) {
+                Imgproc.cvtColor(adjusted, grayOutput, Imgproc.COLOR_RGBA2GRAY)
+                Imgproc.cvtColor(grayOutput, adjusted, Imgproc.COLOR_GRAY2RGBA)
             }
             when (((rotation % 360) + 360) % 360) {
                 90 -> Core.rotate(adjusted, rotated, Core.ROTATE_90_CLOCKWISE)
@@ -102,7 +104,7 @@ object CardImageProcessor {
             Utils.matToBitmap(rotated, output)
             return output
         } finally {
-            source.release(); warped.release(); adjusted.release(); rotated.release()
+            source.release(); warped.release(); adjusted.release(); rotated.release(); grayOutput.release()
             srcPoints.release(); dstPoints.release(); transform.release()
         }
     }
