@@ -46,7 +46,13 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 
-private data class PendingImageEdit(val bitmap: Bitmap, val documentId: String, val displayName: String)
+private data class PendingImageEdit(
+    val bitmap: Bitmap,
+    val documentId: String,
+    val displayName: String,
+    val vaultSession: VaultSession,
+    val encryptedStore: EncryptedAttachmentStore
+)
 
 private enum class VaultTab(val title: String, val symbol: String) {
     HOME("خانه", "⌂"), DOCUMENTS("مدارک", "▤"), FAMILY("خانواده", "♧"), SETTINGS("تنظیمات", "⚙")
@@ -141,7 +147,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                     try {
                         val bitmap = withContext(Dispatchers.IO) { decodeDocumentImage(uri, context) }
                             ?: error("تصویر قابل خواندن نیست")
-                        pendingImageEdit = PendingImageEdit(bitmap, documentId, name)
+                        pendingImageEdit = PendingImageEdit(bitmap, documentId, name, session, attachmentStore)
                     } catch (_: Exception) {
                         status = "بازکردن تصویر برای ویرایش انجام نشد."
                     }
@@ -165,7 +171,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                         }
                         status = "فایل با موفقیت رمزگذاری و ذخیره شد."
                     } catch (_: Exception) {
-                        newId?.let { withContext(Dispatchers.IO) { attachmentStore.delete(it) } }
+                        newId?.let { withContext(Dispatchers.IO) { edit.encryptedStore.delete(it) } }
                         status = "ذخیره فایل انجام نشد. دوباره تلاش کن."
                     }
                 }
@@ -335,11 +341,11 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                                 val id = UUID.randomUUID().toString().replace("-", "")
                                 newId = id
                                 try {
-                                    ByteArrayInputStream(bytes).use { attachmentStore.encrypt(session, id, it) }
+                                    ByteArrayInputStream(bytes).use { edit.encryptedStore.encrypt(edit.vaultSession, id, it) }
                                     val displayName = edit.displayName.substringBeforeLast('.', edit.displayName) + ".jpg"
                                     db.documentFiles.insert(DocumentFileEntity(id, edit.documentId, id, displayName, "image/jpeg", bytes.size.toLong(), System.currentTimeMillis()))
                                 } catch (failure: Exception) {
-                                    attachmentStore.delete(id)
+                                    edit.encryptedStore.delete(id)
                                     throw failure
                                 }
                             }
