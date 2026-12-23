@@ -43,7 +43,7 @@
 
 ## Important implementation boundary
 
-The current key manager is an initial implementation, not a completed security certification. Android Keystore integration, biometric authentication, lockout policy, in-memory lifecycle review, backup/recovery, and on-device performance testing remain open. The app must not yet be used as the sole storage location for real documents.
+The current key manager is an initial implementation, not a completed security certification. BiometricPrompt UI integration, lockout policy, in-memory lifecycle review, backup/recovery, and on-device performance testing remain open. The app must not yet be used as the sole storage location for real documents.
 
 ## Release gate
 
