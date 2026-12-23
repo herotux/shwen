@@ -61,6 +61,7 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.sqlite)
     implementation("net.zetetic:sqlcipher-android:4.22.0@aar")
+    implementation("org.opencv:opencv:4.11.0")
     kapt(libs.androidx.room.compiler)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment.ktx)
