@@ -38,6 +38,7 @@ fun DocumentImageEditor(
     var grayscale by remember(bitmap) { mutableStateOf(false) }
     var rotation by remember(bitmap) { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
+    var processingError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(bitmap) {
         try {
@@ -94,7 +95,15 @@ fun DocumentImageEditor(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { corners = CardImageProcessor.fullFrame(bitmap); autoStatus = "برش به کل تصویر بازنشانی شد." }, modifier = Modifier.weight(1f)) { Text("بازنشانی گوشه‌ها") }
+                    OutlinedButton(onClick = {
+                        corners = CardImageProcessor.fullFrame(bitmap)
+                        brightness = 0f
+                        contrast = 1f
+                        grayscale = false
+                        rotation = 0
+                        processingError = null
+                        autoStatus = "ویرایش‌ها به حالت اولیه برگشتند."
+                    }, modifier = Modifier.weight(1f)) { Text("بازنشانی ویرایش") }
                     OutlinedButton(onClick = { rotation = (rotation + 90) % 360 }) { Text("چرخش ۹۰°") }
                 }
                 Text("روشنایی", style = MaterialTheme.typography.labelLarge)
@@ -105,6 +114,7 @@ fun DocumentImageEditor(
                     Checkbox(checked = grayscale, onCheckedChange = { grayscale = it })
                     Text("حالت سیاه‌وسفید / اسکن")
                 }
+                processingError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = onCancel, enabled = !busy, modifier = Modifier.weight(1f)) { Text("انصراف") }
                     Button(
@@ -117,10 +127,15 @@ fun DocumentImageEditor(
                 }
                 LaunchedEffect(busy) {
                     if (busy) {
-                        val result = withContext(Dispatchers.Default) {
-                            CardImageProcessor.render(bitmap, corners, brightness.toDouble(), contrast.toDouble(), grayscale, rotation)
+                        try {
+                            val result = withContext(Dispatchers.Default) {
+                                CardImageProcessor.render(bitmap, corners, brightness.toDouble(), contrast.toDouble(), grayscale, rotation)
+                            }
+                            onSave(result)
+                        } catch (_: Exception) {
+                            processingError = "پردازش تصویر انجام نشد. دوباره تلاش کن یا گوشه‌ها را بازنشانی کن."
+                            busy = false
                         }
-                        onSave(result)
                     }
                 }
             }
