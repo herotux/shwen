@@ -54,6 +54,22 @@ class VaultEnvelopeTest {
     }
 
     @Test
+    fun rejectsOversizedEnvelopeBeforeParsing() {
+        val oversized = ByteArray(1025)
+        assertThrows(VaultEnvelopeFormatException::class.java) {
+            VaultEnvelope.decode(oversized)
+        }
+    }
+
+    @Test
+    fun rejectsTruncatedEnvelope() {
+        val truncated = ByteArray(48)
+        assertThrows(VaultEnvelopeFormatException::class.java) {
+            VaultEnvelope.decode(truncated)
+        }
+    }
+
+    @Test
     fun rejectsTrailingBytes() {
         val envelope = VaultEnvelope(
             formatVersion = VaultEnvelope.FORMAT_VERSION,

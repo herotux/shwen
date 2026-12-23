@@ -98,7 +98,23 @@ class BiometricVaultKeyStore(context: Context) {
         if (!hasWrappedKey()) {
             throw BiometricNotEnrolledException()
         }
-        val encoded = wrappedKeyFile.openRead().use { it.readBytes() }
+        val encoded = wrappedKeyFile.openRead().use { input ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(64)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > MAX_WRAPPER_BYTES) {
+                    buffer.fill(0)
+                    throw BiometricWrapperFormatException()
+                }
+                output.write(buffer, 0, count)
+            }
+            buffer.fill(0)
+            output.toByteArray()
+        }
         val (iv, encryptedKey) = try {
             decodeWrappedKey(encoded)
         } finally {
@@ -242,6 +258,7 @@ class BiometricVaultKeyStore(context: Context) {
         private const val WRAPPED_MAGIC = 0x5348424B // SHBK
         private const val WRAPPED_VERSION = 1
         private const val GCM_TAG_BITS = 128
+        private const val MAX_WRAPPER_BYTES = 128
     }
 }
 
@@ -252,8 +269,16 @@ class BiometricVaultKeyStore(context: Context) {
 class BiometricUnlockRequest internal constructor(
     val cipher: Cipher,
     private val encryptedVaultKey: ByteArray
-) {
+) : AutoCloseable {
     private var consumed = false
+
+    @Synchronized
+    override fun close() {
+        if (!consumed) {
+            consumed = true
+            encryptedVaultKey.fill(0)
+        }
+    }
 
     @Synchronized
     fun complete(): VaultSession {

@@ -3,6 +3,7 @@ package io.github.herotux.shwen.security
 import android.util.AtomicFile
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.ByteArrayOutputStream
 
 /**
  * Stores only the encrypted key envelope in app-private, no-backup storage.
@@ -29,7 +30,23 @@ internal class VaultEnvelopeStore(directory: File) {
     @Synchronized
     fun read(): ByteArray {
         if (!exists()) throw FileNotFoundException("Vault has not been initialized")
-        return envelopeFile.openRead().use { input -> input.readBytes() }
+        return envelopeFile.openRead().use { input ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(256)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > MAX_ENVELOPE_BYTES) {
+                    buffer.fill(0)
+                    throw VaultEnvelopeFormatException("Vault envelope exceeds the maximum size")
+                }
+                output.write(buffer, 0, count)
+            }
+            buffer.fill(0)
+            output.toByteArray()
+        }
     }
 
     @Synchronized
@@ -47,5 +64,6 @@ internal class VaultEnvelopeStore(directory: File) {
 
     companion object {
         private const val ENVELOPE_FILE = "vault.envelope"
+        private const val MAX_ENVELOPE_BYTES = 1024
     }
 }
