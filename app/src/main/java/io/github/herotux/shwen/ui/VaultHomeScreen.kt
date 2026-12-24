@@ -707,7 +707,7 @@ private fun AttachmentGallery(
         Text("تصاویر مدرک", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(imageFiles, key = { it.id }) { file ->
-                AttachmentImageThumbnail(file, session, attachmentStore) { selectedImage = it }
+                AttachmentImageThumbnail(file, session, attachmentStore, onClick = { bitmap -> selectedImage = bitmap })
             }
         }
     }
