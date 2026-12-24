@@ -89,7 +89,7 @@ fun DocumentImageViewer(
         loading = false
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(bitmap) {
         onDispose {
             bitmap?.takeIf { !it.isRecycled }?.recycle()
         }
