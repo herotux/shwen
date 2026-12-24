@@ -320,8 +320,9 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         }
     }
     viewerFileId?.let { imageId ->
+        val documentId = files.firstOrNull { it.id == imageId }?.documentId
         DocumentImageViewer(
-            files = files.filter { it.mimeType.startsWith("image/") },
+            files = files.filter { it.documentId == documentId && it.mimeType.startsWith("image/") },
             initialFileId = imageId,
             session = session,
             attachmentStore = attachmentStore,
@@ -470,8 +471,16 @@ private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, f
                 item { Text("${documents.size} مدرک ثبت‌شده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(documents, key = { it.id }) { doc ->
                     val attached = files.filter { it.documentId == doc.id }
+                    val cover = attached.firstOrNull { it.mimeType.startsWith("image/") }
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (cover != null) {
+                                AttachmentImageThumbnail(
+                                    cover, session, attachmentStore,
+                                    onClick = { onOpenImage(cover.id) },
+                                    width = 300.dp, height = 184.dp
+                                )
+                            }
                             DocumentRow(doc, attached.size, null)
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -743,6 +752,9 @@ private fun AttachmentImageThumbnail(
 ) {
     var bitmap by remember(file.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var failed by remember(file.id) { mutableStateOf(false) }
+    DisposableEffect(bitmap) {
+        onDispose { bitmap?.takeIf { !it.isRecycled }?.recycle() }
+    }
     LaunchedEffect(file.id, session) {
         try {
             val decoded = withContext(Dispatchers.IO) {
