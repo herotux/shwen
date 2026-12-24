@@ -93,7 +93,7 @@ fun VaultGateScreen() {
     // The gate scrolls while locked. Once unlocked, VaultHomeScreen owns the
     // scrolling container; keeping this parent scrollable would nest two
     // vertical scrollables and measure the inner one with infinite height.
-    CompositionLocalProvider(LocalContentColor provides Color.White) {
+    CompositionLocalProvider(LocalContentColor provides if (session == null) Color.White else MaterialTheme.colorScheme.onBackground) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -111,7 +111,7 @@ fun VaultGateScreen() {
             Text(
                 text = "SHWEN",
                 style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.primary
+                color = Color.White
             )
             Spacer(Modifier.height(8.dp))
             Text("جای امن چیزهای مهم", style = MaterialTheme.typography.titleMedium)
