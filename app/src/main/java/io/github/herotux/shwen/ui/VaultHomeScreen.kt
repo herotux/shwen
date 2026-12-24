@@ -77,6 +77,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var showSearchDialog by remember { mutableStateOf(false) }
     var globalSearchQuery by remember { mutableStateOf("") }
     var selectedDocumentId by remember { mutableStateOf<String?>(null) }
+    var viewerFileId by remember { mutableStateOf<String?>(null) }
     var biometricAvailable by remember { mutableStateOf(false) }
     var biometricEnrolled by remember { mutableStateOf(false) }
     val biometricStore = remember(context) { BiometricVaultKeyStore(context.applicationContext) }
@@ -222,9 +223,9 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 modifier = Modifier.padding(padding), people = people, documents = documents, files = files, session = session, attachmentStore = attachmentStore, status = status,
                 onDocuments = { tab = VaultTab.DOCUMENTS }, onFamily = { tab = VaultTab.FAMILY },
                 onAddDocument = { showDocumentDialog = true }, onAddPerson = { showPersonDialog = true }, onLock = ::lockVault,
-                onSearch = { showSearchDialog = true }
+                onSearch = { showSearchDialog = true }, onOpenImage = { viewerFileId = it }
             )
-            VaultTab.DOCUMENTS -> DocumentsPage(Modifier.padding(padding), documents, files, session, attachmentStore, { showDocumentDialog = true }, ::pickFile, selectedDocumentId)
+            VaultTab.DOCUMENTS -> DocumentsPage(Modifier.padding(padding), documents, files, session, attachmentStore, { showDocumentDialog = true }, ::pickFile, selectedDocumentId, { viewerFileId = it })
             VaultTab.FAMILY -> FamilyPage(Modifier.padding(padding), people, documents, { showPersonDialog = true })
             VaultTab.SETTINGS -> SettingsPage(
                 Modifier.padding(padding), status, biometricAvailable, biometricEnrolled,
@@ -318,6 +319,15 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             }
         }
     }
+    viewerFileId?.let { imageId ->
+        DocumentImageViewer(
+            files = files.filter { it.mimeType.startsWith("image/") },
+            initialFileId = imageId,
+            session = session,
+            attachmentStore = attachmentStore,
+            onDismiss = { viewerFileId = null }
+        )
+    }
     pendingImageEdit?.let { edit ->
         DocumentImageEditor(
             bitmap = edit.bitmap,
@@ -374,10 +384,9 @@ private fun DashboardPage(
     modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, files: List<DocumentFileEntity>,
     session: VaultSession, attachmentStore: EncryptedAttachmentStore,
     status: String, onDocuments: () -> Unit, onFamily: () -> Unit, onAddDocument: () -> Unit, onAddPerson: () -> Unit, onLock: () -> Unit,
-    onSearch: () -> Unit
+    onSearch: () -> Unit, onOpenImage: (String) -> Unit
 ) {
     var selectedDeckDocumentId by remember { mutableStateOf<String?>(null) }
-    var selectedPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -421,13 +430,15 @@ private fun DashboardPage(
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(documents.sortedByDescending { it.updatedAtEpochMillis }, key = { it.id }) { doc ->
-                        DocumentDeckCard(doc, files.count { it.documentId == doc.id }, selectedDeckDocumentId == doc.id, files.firstOrNull { it.documentId == doc.id && it.mimeType.startsWith("image/") }, session, attachmentStore, { selectedPreviewBitmap = it }) {
-                            selectedDeckDocumentId = if (selectedDeckDocumentId == doc.id) null else doc.id
+                        val cover = files.firstOrNull { it.documentId == doc.id && it.mimeType.startsWith("image/") }
+                        DocumentDeckCard(doc, files.count { it.documentId == doc.id }, selectedDeckDocumentId == doc.id, cover, session, attachmentStore) {
+                            selectedDeckDocumentId = doc.id
+                            cover?.let { onOpenImage(it.id) }
                         }
                     }
                 }
                 documents.firstOrNull { it.id == selectedDeckDocumentId }?.let { selected ->
-                    SelectedDocumentPanel(selected, files.filter { it.documentId == selected.id }, session, attachmentStore, onDocuments)
+                    SelectedDocumentPanel(selected, files.filter { it.documentId == selected.id }, session, attachmentStore, onDocuments, onOpenImage)
                 }
             }
         }
@@ -441,21 +452,10 @@ private fun DashboardPage(
             }
         }
     }
-    selectedPreviewBitmap?.let { bitmap ->
-        Dialog(onDismissRequest = { selectedPreviewBitmap = null }) {
-            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.foundation.Image(bitmap = bitmap.asImageBitmap(), contentDescription = "تصویر بزرگ مدرک", modifier = Modifier.fillMaxWidth().heightIn(max = 620.dp), contentScale = ContentScale.Fit)
-                    TextButton(onClick = { selectedPreviewBitmap = null }, modifier = Modifier.align(Alignment.End)) { Text("بستن") }
-                }
-            }
-        }
-    }
-
 }
 
 @Composable
-private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, files: List<DocumentFileEntity>, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onAdd: () -> Unit, onAttach: (String) -> Unit, selectedDocumentId: String?) {
+private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, files: List<DocumentFileEntity>, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onAdd: () -> Unit, onAttach: (String) -> Unit, selectedDocumentId: String?, onOpenImage: (String) -> Unit) {
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         PageHeader("مدارک", "همه اسناد و فایل‌های مهم شما")
         if (documents.isEmpty()) {
@@ -464,7 +464,7 @@ private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, f
             }
         } else {
             selectedDocumentId?.let { id -> documents.firstOrNull { it.id == id }?.let { selected ->
-                SelectedDocumentPanel(selected, files.filter { it.documentId == selected.id }, session, attachmentStore) {}
+                SelectedDocumentPanel(selected, files.filter { it.documentId == selected.id }, session, attachmentStore, {}, onOpenImage)
             } }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item { Text("${documents.size} مدرک ثبت‌شده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -479,7 +479,7 @@ private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, f
                                 TextButton(onClick = { onAttach(doc.id) }) { Text("افزودن فایل") }
                             }
                             DocumentTagRow(doc)
-                            AttachmentGallery(attached, session, attachmentStore)
+                            AttachmentGallery(attached, session, attachmentStore, onOpenImage)
                         }
                     }
                 }
@@ -644,36 +644,46 @@ private fun EmptyState(title: String, description: String, action: String, onAct
 }
 
 @Composable
-private fun DocumentDeckCard(document: DocumentEntity, fileCount: Int, selected: Boolean, previewFile: DocumentFileEntity?, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onPreview: (Bitmap) -> Unit, onClick: () -> Unit) {
+private fun DocumentDeckCard(document: DocumentEntity, fileCount: Int, selected: Boolean, previewFile: DocumentFileEntity?, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.width(if (selected) 270.dp else 218.dp).height(if (selected) 238.dp else 210.dp).animateContentSize().clickable(onClick = onClick),
+        modifier = Modifier.width(if (selected) 252.dp else 236.dp).height(326.dp).animateContentSize().clickable(onClick = onClick),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface),
-        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(
+            if (selected) 2.dp else 1.dp,
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        )
     ) {
-        Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("SHWEN", style = MaterialTheme.typography.labelMedium, color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = .8f) else MaterialTheme.colorScheme.primary)
-                Text("▤", style = MaterialTheme.typography.titleLarge, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
-            }
-            if (previewFile != null) {
-                AttachmentImageThumbnail(previewFile, session, attachmentStore, onPreview, width = 104.dp, height = 104.dp)
-            } else {
-                Box(Modifier.size(width = 104.dp, height = 104.dp).background(if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = .12f) else MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.large), contentAlignment = Alignment.Center) {
-                    Text("▤", style = MaterialTheme.typography.displaySmall, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer)
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.fillMaxWidth().weight(1f).background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                if (previewFile != null) {
+                    AttachmentImageThumbnail(previewFile, session, attachmentStore, width = 236.dp, height = 218.dp)
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("▤", style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.primary)
+                        Text("تصویر مدرک اضافه نشده", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(document.title, style = MaterialTheme.typography.titleLarge, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, maxLines = 2)
-                Text(if (document.documentNumber.isNullOrBlank()) "مدرک شخصی" else document.documentNumber, style = MaterialTheme.typography.bodySmall, color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = .75f) else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(document.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                Text(
+                    if (document.documentNumber.isNullOrBlank()) "مدرک شخصی" else "شماره: ${document.documentNumber}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                Text("${fileCount} فایل  ·  ${decodeDocumentTags(document.tagsText).size} برچسب", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
-            Text(fileCount.toString() + " فایل · " + decodeDocumentTags(document.tagsText).size + " برچسب", style = MaterialTheme.typography.labelSmall, color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = .8f) else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
-private fun SelectedDocumentPanel(document: DocumentEntity, files: List<DocumentFileEntity>, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onOpenAll: () -> Unit) {
+private fun SelectedDocumentPanel(document: DocumentEntity, files: List<DocumentFileEntity>, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onOpenAll: () -> Unit, onOpenImage: (String) -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("مدرک انتخاب‌شده", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -682,7 +692,7 @@ private fun SelectedDocumentPanel(document: DocumentEntity, files: List<Document
             DocumentTagRow(document)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text(if (files.isEmpty()) "هنوز فایلی برای این مدرک ثبت نشده." else "فایل‌های پیوست", style = MaterialTheme.typography.titleSmall)
-            AttachmentGallery(files, session, attachmentStore)
+            AttachmentGallery(files, session, attachmentStore, onOpenImage)
             TextButton(onClick = onOpenAll, modifier = Modifier.align(Alignment.End)) { Text("رفتن به همه مدارک") }
         }
     }
@@ -692,11 +702,11 @@ private fun SelectedDocumentPanel(document: DocumentEntity, files: List<Document
 private fun AttachmentGallery(
     files: List<DocumentFileEntity>,
     session: VaultSession,
-    attachmentStore: EncryptedAttachmentStore
+    attachmentStore: EncryptedAttachmentStore,
+    onOpenImage: (String) -> Unit
 ) {
     val imageFiles = files.filter { it.mimeType.startsWith("image/") }
     val otherFiles = files.filterNot { it.mimeType.startsWith("image/") }
-    var selectedImage by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
 
     if (files.isEmpty()) {
         Text("هنوز فایلی برای این مدرک ثبت نشده.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -707,7 +717,7 @@ private fun AttachmentGallery(
         Text("تصاویر مدرک", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(imageFiles, key = { it.id }) { file ->
-                AttachmentImageThumbnail(file, session, attachmentStore, onClick = { bitmap -> selectedImage = bitmap })
+                AttachmentImageThumbnail(file, session, attachmentStore, onClick = { onOpenImage(file.id) })
             }
         }
     }
@@ -720,21 +730,6 @@ private fun AttachmentGallery(
             }
         }
     }
-    selectedImage?.let { bitmap ->
-        Dialog(onDismissRequest = { selectedImage = null }) {
-            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.foundation.Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = "پیش‌نمایش تصویر مدرک",
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
-                        contentScale = ContentScale.Fit
-                    )
-                    TextButton(onClick = { selectedImage = null }, modifier = Modifier.align(Alignment.End)) { Text("بستن") }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -742,7 +737,7 @@ private fun AttachmentImageThumbnail(
     file: DocumentFileEntity,
     session: VaultSession,
     attachmentStore: EncryptedAttachmentStore,
-    onClick: (android.graphics.Bitmap) -> Unit,
+    onClick: (() -> Unit)? = null,
     width: androidx.compose.ui.unit.Dp = 112.dp,
     height: androidx.compose.ui.unit.Dp = 132.dp
 ) {
@@ -756,7 +751,7 @@ private fun AttachmentImageThumbnail(
                     BitmapFactory.decodeFile(decrypted.file.absolutePath, bounds)
                     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@use null
                     var sampleSize = 1
-                    while (bounds.outWidth / sampleSize > 320 || bounds.outHeight / sampleSize > 420) {
+                    while (bounds.outWidth / sampleSize > 900 || bounds.outHeight / sampleSize > 1200) {
                         sampleSize *= 2
                     }
                     val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
@@ -773,13 +768,12 @@ private fun AttachmentImageThumbnail(
         androidx.compose.foundation.Image(
             bitmap = bitmap!!.asImageBitmap(),
             contentDescription = file.displayName,
-            modifier = Modifier.size(width = width, height = height)
-                .clickable { onClick(bitmap!!) },
-            contentScale = ContentScale.Crop
+            modifier = Modifier.size(width = width, height = height).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            contentScale = ContentScale.Fit
         )
     } else {
         Surface(
-            modifier = Modifier.size(width = 112.dp, height = 132.dp),
+            modifier = Modifier.size(width = width, height = height),
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceVariant
         ) {
