@@ -27,6 +27,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,6 +92,7 @@ fun VaultGateScreen() {
     // The gate scrolls while locked. Once unlocked, VaultHomeScreen owns the
     // scrolling container; keeping this parent scrollable would nest two
     // vertical scrollables and measure the inner one with infinite height.
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -140,7 +144,8 @@ fun VaultGateScreen() {
                 label = { Text("رمز اصلی") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = Color.White, unfocusedLabelColor = Color.LightGray, focusedBorderColor = Color.White, unfocusedBorderColor = Color.LightGray, cursorColor = Color.White)
             )
             if (!initialized) {
                 Spacer(Modifier.height(12.dp))
@@ -151,7 +156,8 @@ fun VaultGateScreen() {
                     label = { Text("تکرار رمز اصلی") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = Color.White, unfocusedLabelColor = Color.LightGray, focusedBorderColor = Color.White, unfocusedBorderColor = Color.LightGray, cursorColor = Color.White)
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
@@ -260,6 +266,7 @@ fun VaultGateScreen() {
                 color = MaterialTheme.colorScheme.secondary
             )
         }
+    }
     }
 }
 
