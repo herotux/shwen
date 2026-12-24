@@ -171,7 +171,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                         }
                         status = "فایل با موفقیت رمزگذاری و ذخیره شد."
                     } catch (_: Exception) {
-                        newId?.let { withContext(Dispatchers.IO) { edit.encryptedStore.delete(it) } }
+                        newId?.let { id -> withContext(Dispatchers.IO) { attachmentStore.delete(id) } }
                         status = "ذخیره فایل انجام نشد. دوباره تلاش کن."
                     }
                 }
@@ -219,7 +219,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     ) { padding ->
         when (tab) {
             VaultTab.HOME -> DashboardPage(
-                modifier = Modifier.padding(padding), people = people, documents = documents, files = files, status = status,
+                modifier = Modifier.padding(padding), people = people, documents = documents, files = files, session = session, attachmentStore = attachmentStore, status = status,
                 onDocuments = { tab = VaultTab.DOCUMENTS }, onFamily = { tab = VaultTab.FAMILY },
                 onAddDocument = { showDocumentDialog = true }, onAddPerson = { showPersonDialog = true }, onLock = ::lockVault,
                 onSearch = { showSearchDialog = true }
@@ -372,6 +372,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
 @Composable
 private fun DashboardPage(
     modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, files: List<DocumentFileEntity>,
+    session: VaultSession, attachmentStore: EncryptedAttachmentStore,
     status: String, onDocuments: () -> Unit, onFamily: () -> Unit, onAddDocument: () -> Unit, onAddPerson: () -> Unit, onLock: () -> Unit,
     onSearch: () -> Unit
 ) {
