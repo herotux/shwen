@@ -377,6 +377,7 @@ private fun DashboardPage(
     onSearch: () -> Unit
 ) {
     var selectedDeckDocumentId by remember { mutableStateOf<String?>(null) }
+    var selectedPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -420,7 +421,7 @@ private fun DashboardPage(
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(documents.sortedByDescending { it.updatedAtEpochMillis }, key = { it.id }) { doc ->
-                        DocumentDeckCard(doc, files.count { it.documentId == doc.id }, selectedDeckDocumentId == doc.id) {
+                        DocumentDeckCard(doc, files.count { it.documentId == doc.id }, selectedDeckDocumentId == doc.id, files.firstOrNull { it.documentId == doc.id && it.mimeType.startsWith("image/") }, session, attachmentStore, { selectedPreviewBitmap = it }) {
                             selectedDeckDocumentId = if (selectedDeckDocumentId == doc.id) null else doc.id
                         }
                     }
@@ -440,6 +441,17 @@ private fun DashboardPage(
             }
         }
     }
+    selectedPreviewBitmap?.let { bitmap ->
+        Dialog(onDismissRequest = { selectedPreviewBitmap = null }) {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.foundation.Image(bitmap = bitmap.asImageBitmap(), contentDescription = "تصویر بزرگ مدرک", modifier = Modifier.fillMaxWidth().heightIn(max = 620.dp), contentScale = ContentScale.Fit)
+                    TextButton(onClick = { selectedPreviewBitmap = null }, modifier = Modifier.align(Alignment.End)) { Text("بستن") }
+                }
+            }
+        }
+    }
+
 }
 
 @Composable
@@ -632,9 +644,9 @@ private fun EmptyState(title: String, description: String, action: String, onAct
 }
 
 @Composable
-private fun DocumentDeckCard(document: DocumentEntity, fileCount: Int, selected: Boolean, onClick: () -> Unit) {
+private fun DocumentDeckCard(document: DocumentEntity, fileCount: Int, selected: Boolean, previewFile: DocumentFileEntity?, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onPreview: (Bitmap) -> Unit, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.width(if (selected) 270.dp else 218.dp).height(if (selected) 190.dp else 154.dp).animateContentSize().clickable(onClick = onClick),
+        modifier = Modifier.width(if (selected) 270.dp else 218.dp).height(if (selected) 238.dp else 210.dp).animateContentSize().clickable(onClick = onClick),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface),
         border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -643,6 +655,13 @@ private fun DocumentDeckCard(document: DocumentEntity, fileCount: Int, selected:
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("SHWEN", style = MaterialTheme.typography.labelMedium, color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = .8f) else MaterialTheme.colorScheme.primary)
                 Text("▤", style = MaterialTheme.typography.titleLarge, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
+            }
+            if (previewFile != null) {
+                AttachmentImageThumbnail(previewFile, session, attachmentStore, onPreview, width = 104.dp, height = 104.dp)
+            } else {
+                Box(Modifier.size(width = 104.dp, height = 104.dp).background(if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = .12f) else MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.large), contentAlignment = Alignment.Center) {
+                    Text("▤", style = MaterialTheme.typography.displaySmall, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer)
+                }
             }
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(document.title, style = MaterialTheme.typography.titleLarge, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, maxLines = 2)
@@ -723,7 +742,9 @@ private fun AttachmentImageThumbnail(
     file: DocumentFileEntity,
     session: VaultSession,
     attachmentStore: EncryptedAttachmentStore,
-    onClick: (android.graphics.Bitmap) -> Unit
+    onClick: (android.graphics.Bitmap) -> Unit,
+    width: androidx.compose.ui.unit.Dp = 112.dp,
+    height: androidx.compose.ui.unit.Dp = 132.dp
 ) {
     var bitmap by remember(file.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var failed by remember(file.id) { mutableStateOf(false) }
@@ -752,7 +773,7 @@ private fun AttachmentImageThumbnail(
         androidx.compose.foundation.Image(
             bitmap = bitmap!!.asImageBitmap(),
             contentDescription = file.displayName,
-            modifier = Modifier.size(width = 112.dp, height = 132.dp)
+            modifier = Modifier.size(width = width, height = height)
                 .clickable { onClick(bitmap!!) },
             contentScale = ContentScale.Crop
         )
