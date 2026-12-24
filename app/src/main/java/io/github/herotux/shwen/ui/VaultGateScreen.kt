@@ -264,7 +264,7 @@ fun VaultGateScreen() {
                 "شوون آفلاین است. رمز اصلی را فراموش نکنید؛ ورود زیست‌سنجی جایگزین رمز بازیابی نیست.",
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Start,
-                color = MaterialTheme.colorScheme.secondary
+                color = Color.LightGray
             )
         }
     }
