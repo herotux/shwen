@@ -17,12 +17,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.opencv.core.Point
 import kotlin.math.hypot
+import kotlin.math.max
 
 @Composable
 fun DocumentImageEditor(
@@ -31,59 +34,79 @@ fun DocumentImageEditor(
     onSave: (Bitmap) -> Unit
 ) {
     var corners by remember(bitmap) { mutableStateOf(CardImageProcessor.fullFrame(bitmap)) }
-    var autoStatus by remember(bitmap) { mutableStateOf("در حال تشخیص لبه‌های کارت…") }
+    var autoStatus by remember(bitmap) { mutableStateOf("در حال تشخیص خودکار لبه‌های مدرک…") }
     var brightness by remember(bitmap) { mutableFloatStateOf(0f) }
     var contrast by remember(bitmap) { mutableFloatStateOf(1f) }
     var sharpness by remember(bitmap) { mutableFloatStateOf(0f) }
     var grayscale by remember(bitmap) { mutableStateOf(false) }
     var rotation by remember(bitmap) { mutableIntStateOf(0) }
+    var livePreview by remember(bitmap) { mutableStateOf<Bitmap?>(null) }
     var processing by remember { mutableStateOf(false) }
-    var preview by remember { mutableStateOf<Bitmap?>(null) }
     var processingError by remember { mutableStateOf<String?>(null) }
 
-    // Do not manually recycle Bitmaps used by Compose. A draw pass can still
-    // reference the native bitmap for one more frame after this dialog changes state.
-
-    // Do not run native OpenCV as soon as a file is selected. Some devices
-    // terminate the process while native image processing allocates its Mats.
-    // Start with a safe full-frame selection; the user can adjust the corners.
+    // OpenCV is deliberately initialized and used here (not just packaged as a dependency).
+    // Detection runs on a bounded copy to avoid allocating full-resolution native Mats.
     LaunchedEffect(bitmap) {
-        corners = CardImageProcessor.fullFrame(bitmap)
-        autoStatus = "تصویر آماده است؛ در صورت نیاز گوشه‌های برش را دستی تنظیم کن."
-    }
-
-    LaunchedEffect(processing) {
-        if (processing) {
+        val detected = withContext(Dispatchers.Default) {
             try {
-                val result = withContext(Dispatchers.Default) {
-                    CardImageProcessor.render(
-                        bitmap = bitmap,
-                        corners = corners,
-                        brightness = brightness.toDouble(),
-                        contrast = contrast.toDouble(),
-                        sharpness = sharpness.toDouble(),
-                        grayscale = grayscale,
-                        rotation = rotation
-                    )
+                val longest = max(bitmap.width, bitmap.height)
+                val factor = if (longest > 1600) 1600f / longest else 1f
+                val sample = if (factor < 1f) Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * factor).toInt().coerceAtLeast(1),
+                    (bitmap.height * factor).toInt().coerceAtLeast(1),
+                    true
+                ) else bitmap
+                val points = CardImageProcessor.detectCorners(sample)
+                if (points == null) null else points.map {
+                    Point(it.x / factor, it.y / factor)
                 }
-                    preview = result
-                processingError = null
-            } catch (_: Exception) {
-                processingError = "ساخت پیش‌نمایش انجام نشد؛ تصویر کوچک‌تر یا محدوده برش ساده‌تری انتخاب کن."
-            } finally {
-                processing = false
+            } catch (_: Throwable) {
+                null
             }
         }
+        if (detected != null && CardImageProcessor.isValidQuadrilateral(detected, bitmap.width, bitmap.height)) {
+            corners = detected
+            autoStatus = "لبه‌های مدرک شناسایی شد؛ در صورت نیاز گوشه‌ها را جابه‌جا کن."
+        } else {
+            corners = CardImageProcessor.fullFrame(bitmap)
+            autoStatus = "لبه مشخصی پیدا نشد؛ محدوده برش را دستی تنظیم کن."
+        }
     }
 
-    Dialog(onDismissRequest = {
-        if (!processing) {
-            preview = null
-            onCancel()
+    // Re-render after every edit with a short debounce, so rotation and adjustments
+    // are visible immediately instead of waiting for a separate Preview button.
+    LaunchedEffect(bitmap, corners, brightness, contrast, sharpness, grayscale, rotation) {
+        delay(140)
+        if (!CardImageProcessor.isValidQuadrilateral(corners, bitmap.width, bitmap.height)) {
+            processingError = "محدوده برش معتبر نیست."
+            return@LaunchedEffect
         }
-    }) {
+        processing = true
+        try {
+            val result = withContext(Dispatchers.Default) {
+                CardImageProcessor.render(
+                    bitmap = bitmap,
+                    corners = corners,
+                    brightness = brightness.toDouble(),
+                    contrast = contrast.toDouble(),
+                    sharpness = sharpness.toDouble(),
+                    grayscale = grayscale,
+                    rotation = rotation
+                )
+            }
+            livePreview = result
+            processingError = null
+        } catch (_: Throwable) {
+            processingError = "پردازش تصویر انجام نشد؛ محدوده برش یا اندازه تصویر را تغییر بده."
+        } finally {
+            processing = false
+        }
+    }
+
+    Dialog(onDismissRequest = onCancel) {
         Surface(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 760.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 780.dp),
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surface
         ) {
@@ -92,145 +115,121 @@ fun DocumentImageEditor(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("ویرایش تصویر مدرک", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    if (preview == null) autoStatus else "پیش‌نمایش برش و اصلاح تصویر",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text(autoStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                if (preview == null) {
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val aspect = bitmap.width.toFloat() / bitmap.height.toFloat()
-                        val imageWidth = minOf(maxWidth, 390.dp * aspect)
-                        val imageHeight = imageWidth / aspect
-                        Box(
-                            Modifier.fillMaxWidth().height(imageHeight),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(Modifier.width(imageWidth).height(imageHeight).background(Color.Black)) {
-                                Image(
-                                    bitmap.asImageBitmap(),
-                                    "تصویر اصلی مدرک",
-                                    Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Fit
-                                )
-                                Canvas(
-                                    Modifier.fillMaxSize().pointerInput(corners, imageWidth, imageHeight) {
-                                        detectDragGestures { change, drag ->
-                                            val scaleX = size.width.toFloat() / bitmap.width
-                                            val scaleY = size.height.toFloat() / bitmap.height
-                                            val current = corners.toMutableList()
-                                            val active = current.indices.minByOrNull { index ->
-                                                hypot(
-                                                    current[index].x * scaleX - change.position.x,
-                                                    current[index].y * scaleY - change.position.y
-                                                )
-                                            } ?: 0
-                                            current[active] = Point(
-                                                (current[active].x + drag.x / scaleX).coerceIn(0.0, (bitmap.width - 1).toDouble()),
-                                                (current[active].y + drag.y / scaleY).coerceIn(0.0, (bitmap.height - 1).toDouble())
+                Text("تنظیم محدوده برش", style = MaterialTheme.typography.titleSmall)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val aspect = bitmap.width.toFloat() / bitmap.height.toFloat()
+                    val imageWidth = minOf(maxWidth, 390.dp * aspect)
+                    val imageHeight = imageWidth / aspect
+                    Box(Modifier.fillMaxWidth().height(imageHeight), contentAlignment = Alignment.Center) {
+                        Box(Modifier.width(imageWidth).height(imageHeight).background(Color.Black)) {
+                            Image(
+                                bitmap.asImageBitmap(),
+                                "تصویر اصلی مدرک",
+                                Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit
+                            )
+                            Canvas(
+                                Modifier.fillMaxSize().pointerInput(corners, imageWidth, imageHeight) {
+                                    detectDragGestures { change, drag ->
+                                        val scaleX = size.width.toFloat() / bitmap.width
+                                        val scaleY = size.height.toFloat() / bitmap.height
+                                        val current = corners.toMutableList()
+                                        val active = current.indices.minByOrNull { index ->
+                                            hypot(
+                                                current[index].x * scaleX - change.position.x,
+                                                current[index].y * scaleY - change.position.y
                                             )
-                                            corners = current
-                                        }
+                                        } ?: 0
+                                        current[active] = Point(
+                                            (current[active].x + drag.x / scaleX).coerceIn(0.0, (bitmap.width - 1).toDouble()),
+                                            (current[active].y + drag.y / scaleY).coerceIn(0.0, (bitmap.height - 1).toDouble())
+                                        )
+                                        corners = current
                                     }
-                                ) {
-                                    if (corners.size == 4) {
-                                        val points = corners.map {
-                                            Offset(
-                                                it.x.toFloat() / bitmap.width * size.width,
-                                                it.y.toFloat() / bitmap.height * size.height
-                                            )
-                                        }
-                                        for (index in 0..3) {
-                                            drawLine(Color(0xFFB69A6B), points[index], points[(index + 1) % 4], strokeWidth = 3.dp.toPx())
-                                        }
-                                        points.forEach {
-                                            drawCircle(Color.White, 11.dp.toPx(), it)
-                                            drawCircle(Color(0xFF23483D), 6.dp.toPx(), it)
-                                        }
-                                    }
+                                }
+                            ) {
+                                val points = corners.map {
+                                    Offset(it.x.toFloat() / bitmap.width * size.width, it.y.toFloat() / bitmap.height * size.height)
+                                }
+                                for (index in 0..3) drawLine(Color(0xFFB69A6B), points[index], points[(index + 1) % 4], strokeWidth = 3.dp.toPx())
+                                points.forEach {
+                                    drawCircle(Color.White, 12.dp.toPx(), it)
+                                    drawCircle(Color(0xFF23483D), 7.dp.toPx(), it)
                                 }
                             }
                         }
                     }
+                }
+                Text("گوشه‌های مشخص‌شده را بکش تا کادر دقیقاً دور مدرک قرار بگیرد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                    Text("برای تنظیم برش، دایره‌های گوشه کارت را بکش.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = {
-                                corners = CardImageProcessor.fullFrame(bitmap)
-                                brightness = 0f
-                                contrast = 1f
-                                sharpness = 0f
-                                grayscale = false
-                                rotation = 0
-                                processingError = null
-                                autoStatus = "تصویر به حالت اولیه برگشت."
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("بازنشانی") }
-                        OutlinedButton(
-                            onClick = { rotation = (rotation + 90) % 360 },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("چرخش ۹۰°") }
-                    }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            corners = CardImageProcessor.fullFrame(bitmap)
+                            brightness = 0f
+                            contrast = 1f
+                            sharpness = 0f
+                            grayscale = false
+                            rotation = 0
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { EditorButtonLabel("بازنشانی") }
+                    OutlinedButton(
+                        onClick = { rotation = (rotation + 90) % 360 },
+                        modifier = Modifier.weight(1f)
+                    ) { EditorButtonLabel("چرخش ۹۰ درجه") }
+                }
 
-                    Text("روشنایی", style = MaterialTheme.typography.labelLarge)
-                    Slider(value = brightness, onValueChange = { brightness = it }, valueRange = -60f..60f)
-                    Text("کنتراست", style = MaterialTheme.typography.labelLarge)
-                    Slider(value = contrast, onValueChange = { contrast = it }, valueRange = 0.6f..1.8f)
-                    Text("وضوح", style = MaterialTheme.typography.labelLarge)
-                    Slider(value = sharpness, onValueChange = { sharpness = it }, valueRange = 0f..1f)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = grayscale, onCheckedChange = { grayscale = it })
-                        Text("حالت سیاه‌وسفید / اسکن")
+                Text("پیش‌نمایش زنده", style = MaterialTheme.typography.titleSmall)
+                Box(
+                    Modifier.fillMaxWidth().height(210.dp).background(Color(0xFF101512), MaterialTheme.shapes.large),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when {
+                        livePreview != null -> Image(
+                            livePreview!!.asImageBitmap(),
+                            "پیش‌نمایش زنده تصویر اصلاح‌شده",
+                            Modifier.fillMaxSize().padding(8.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                        processing -> CircularProgressIndicator()
+                        else -> Text("در حال آماده‌سازی پیش‌نمایش…", color = Color.White)
                     }
-                    processingError?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        TextButton(onClick = {
-                                            preview = null
-                            onCancel()
-                        }, enabled = !processing, modifier = Modifier.weight(1f)) { Text("انصراف") }
-                        Button(
-                            onClick = {
-                                if (!CardImageProcessor.isValidQuadrilateral(corners, bitmap.width, bitmap.height)) {
-                                    processingError = "گوشه‌ها روی هم افتاده‌اند یا محدوده برش معتبر نیست."
-                                } else {
-                                    processing = true
-                                }
-                            },
-                            enabled = !processing,
-                            modifier = Modifier.weight(1f)
-                        ) { Text(if (processing) "در حال پردازش…" else "پیش‌نمایش نتیجه") }
-                    }
-                } else {
-                    Image(
-                        bitmap = preview!!.asImageBitmap(),
-                        contentDescription = "پیش‌نمایش تصویر ویرایش‌شده",
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp),
-                        contentScale = ContentScale.Fit
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = {
-                                                    preview = null
-                                processingError = null
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("بازگشت به ویرایش") }
-                        Button(
-                            onClick = {
-                                val result = preview
-                                preview = null
-                                if (result != null) onSave(result)
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("ذخیره نسخه") }
-                    }
+                }
+
+                Text("روشنایی", style = MaterialTheme.typography.labelLarge)
+                Slider(value = brightness, onValueChange = { brightness = it }, valueRange = -60f..60f)
+                Text("کنتراست", style = MaterialTheme.typography.labelLarge)
+                Slider(value = contrast, onValueChange = { contrast = it }, valueRange = 0.6f..1.8f)
+                Text("وضوح", style = MaterialTheme.typography.labelLarge)
+                Slider(value = sharpness, onValueChange = { sharpness = it }, valueRange = 0f..1f)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = grayscale, onCheckedChange = { grayscale = it })
+                    Text("حالت سیاه‌وسفید / اسکن")
+                }
+                processingError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onCancel, modifier = Modifier.weight(1f)) { EditorButtonLabel("انصراف") }
+                    Button(
+                        onClick = { livePreview?.let(onSave) },
+                        enabled = livePreview != null && !processing,
+                        modifier = Modifier.weight(1f)
+                    ) { EditorButtonLabel(if (processing) "در حال اصلاح…" else "ذخیره نسخه اصلاح‌شده") }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun EditorButtonLabel(value: String) {
+    Text(
+        value,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis
+    )
 }
