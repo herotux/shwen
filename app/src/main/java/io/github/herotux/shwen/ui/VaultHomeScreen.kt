@@ -91,8 +91,6 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var tab by remember { mutableStateOf(VaultTab.HOME) }
     var showDocumentDialog by remember { mutableStateOf(false) }
     var showPersonDialog by remember { mutableStateOf(false) }
-    var showSearchDialog by remember { mutableStateOf(false) }
-    var globalSearchQuery by remember { mutableStateOf("") }
     var selectedDocumentId by remember { mutableStateOf<String?>(null) }
     var selectedPersonId by remember { mutableStateOf<String?>(null) }
     var editingDocument by remember { mutableStateOf<DocumentEntity?>(null) }
@@ -345,7 +343,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 modifier = Modifier.padding(padding), people = people, documents = documents, files = files, session = session, attachmentStore = attachmentStore, status = status,
                 onDocuments = { tab = VaultTab.DOCUMENTS }, onFamily = { tab = VaultTab.FAMILY },
                 onAddDocument = { showDocumentDialog = true }, onAddPerson = { showPersonDialog = true }, onLock = ::lockVault,
-                onSearch = { showSearchDialog = true }, onOpenImage = { viewerFileId = it }, onMarkViewed = ::markDocumentViewed
+                onSearch = { tab = VaultTab.DOCUMENTS }, onOpenImage = { viewerFileId = it }, onMarkViewed = ::markDocumentViewed
             )
             VaultTab.DOCUMENTS -> DocumentsPage(
                 modifier = Modifier.padding(padding),
@@ -477,13 +475,6 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             confirmButton = { TextButton(onClick = { removeImage(file) }) { Text("حذف", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { deletingFile = null }) { Text("انصراف") } }
         )
-    }
-    if (showSearchDialog) {
-        SearchDocumentsDialog(documents, files, globalSearchQuery, { globalSearchQuery = it }, { showSearchDialog = false }) { selectedId ->
-            showSearchDialog = false
-            selectedDocumentId = selectedId
-            tab = VaultTab.DOCUMENTS
-        }
     }
     if (showPersonDialog) {
         AddPersonDialog(database != null, { showPersonDialog = false }) { name ->
@@ -1612,53 +1603,6 @@ private fun decodeDocumentTags(raw: String): List<String> = try {
     val json = org.json.JSONArray(raw)
     (0 until json.length()).mapNotNull { json.optString(it).takeIf(String::isNotBlank) }
 } catch (_: Exception) { emptyList() }
-
-@Composable
-private fun SearchDocumentsDialog(
-    documents: List<DocumentEntity>,
-    files: List<DocumentFileEntity>,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onDismiss: () -> Unit,
-    onSelect: (String) -> Unit
-) {
-    val normalized = query.trim()
-    val results = remember(documents, normalized) {
-        if (normalized.isBlank()) emptyList() else documents.filter { doc ->
-            doc.title.contains(normalized, ignoreCase = true) ||
-                doc.documentNumber.orEmpty().contains(normalized, ignoreCase = true) ||
-                decodeDocumentTags(doc.tagsText).any { it.contains(normalized, ignoreCase = true) }
-        }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("جست‌وجوی مدارک") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = query, onValueChange = onQueryChange, modifier = Modifier.fillMaxWidth(),
-                    singleLine = true, label = { Text("عنوان، شماره یا برچسب") },
-                    trailingIcon = { Text("⌕", modifier = Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.titleLarge) }
-                )
-                if (normalized.isBlank()) {
-                    Text("نام مدرک، شماره یا یکی از برچسب‌های آن را بنویس.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else if (results.isEmpty()) {
-                    Text("مدرکی با این مشخصات پیدا نشد.", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(results, key = { it.id }) { doc ->
-                            Column(Modifier.fillMaxWidth().clickable { onSelect(doc.id) }.padding(vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                DocumentRow(doc, files.count { it.documentId == doc.id }, null)
-                                DocumentTagRow(doc)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { ActionButtonText("بستن") } }
-    )
-}
 
 @Composable
 private fun SettingsRow(title: String, description: String) {
