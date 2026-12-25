@@ -1,5 +1,7 @@
 package io.github.herotux.shwen.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -22,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +44,8 @@ import io.github.herotux.shwen.data.attachment.EncryptedAttachmentStore
 import io.github.herotux.shwen.security.VaultSession
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -243,7 +248,7 @@ fun PersonProfilePage(
             if (bankCards.isEmpty()) Text("هنوز کارت بانکی ثبت نشده است.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         items(bankCards, key = { it.id }) { card ->
-            BankCardVisual(card, onDelete = { onDeleteBankCard(card) })
+            BankCardVisual(card, session, attachmentStore, onDelete = { onDeleteBankCard(card) })
         }
         item {
             ProfileSectionHeader("مدارک این شخص", "${documents.size} مدرک ثبت‌شده")
@@ -320,11 +325,14 @@ private fun ProfileValueRow(label: String, value: String) {
 }
 
 @Composable
-private fun BankCardVisual(card: BankCardEntity, onDelete: () -> Unit) {
+private fun BankCardVisual(card: BankCardEntity, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onDelete: () -> Unit) {
     val identity = BankCardRules.byCode(card.bankCode)
     val color = Color(identity.colorHex)
     val logoResource = bankLogoResource(card.bankCode)
     var menu by remember { mutableStateOf(false) }
+    var showPhoto by remember { mutableStateOf(false) }
+    var photoBitmap by remember(card.photoEncryptedId) { mutableStateOf<Bitmap?>(null) }
+    var photoLoading by remember { mutableStateOf(false) }
     val context = LocalContext.current
     Card(
         modifier = Modifier.fillMaxWidth().clickable { shareBankCard(context, card) },
@@ -356,6 +364,7 @@ private fun BankCardVisual(card: BankCardEntity, onDelete: () -> Unit) {
                         })
                         if (!card.iban.isNullOrBlank()) DropdownMenuItem(text = { Text("کپی شبا") }, onClick = { menu = false; copyBankValue(context, "شماره شبا", card.iban) })
                         if (!card.accountNumber.isNullOrBlank()) DropdownMenuItem(text = { Text("کپی شماره حساب") }, onClick = { menu = false; copyBankValue(context, "شماره حساب", card.accountNumber) })
+                        if (card.photoEncryptedId != null) DropdownMenuItem(text = { Text("نمایش تصویر کارت") }, onClick = { menu = false; showPhoto = true })
                         DropdownMenuItem(text = { Text("اشتراک‌گذاری شماره کارت") }, onClick = {
                             menu = false
                             shareBankCard(context, card)
@@ -384,6 +393,34 @@ private fun BankCardVisual(card: BankCardEntity, onDelete: () -> Unit) {
                 }
             }
         }
+    }
+    if (showPhoto) {
+        LaunchedEffect(card.photoEncryptedId) {
+            val id = card.photoEncryptedId ?: return@LaunchedEffect
+            photoLoading = true
+            photoBitmap = withContext(Dispatchers.IO) {
+                attachmentStore.decryptToTemporaryFile(session, id).use { decrypted ->
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(decrypted.file.absolutePath, bounds)
+                    var sample = 1
+                    while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+                    BitmapFactory.decodeFile(decrypted.file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+                }
+            }
+            photoLoading = false
+        }
+        AlertDialog(
+            onDismissRequest = { showPhoto = false; photoBitmap = null },
+            title = { Text("تصویر کارت بانکی") },
+            text = {
+                when {
+                    photoLoading -> CircularProgressIndicator()
+                    photoBitmap != null -> Image(photoBitmap!!.asImageBitmap(), contentDescription = "تصویر کارت بانکی", modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp))
+                    else -> Text("تصویر ذخیره‌شده قابل نمایش نیست.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPhoto = false; photoBitmap = null }) { Text("بستن") } }
+        )
     }
 }
 
