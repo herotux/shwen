@@ -400,16 +400,23 @@ private fun BankCardVisual(card: BankCardEntity, session: VaultSession, attachme
         LaunchedEffect(card.photoEncryptedId) {
             val id = card.photoEncryptedId ?: return@LaunchedEffect
             photoLoading = true
-            photoBitmap = withContext(Dispatchers.IO) {
-                attachmentStore.decryptToTemporaryFile(session, id).use { decrypted ->
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeFile(decrypted.file.absolutePath, bounds)
-                    var sample = 1
-                    while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
-                    BitmapFactory.decodeFile(decrypted.file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+            photoBitmap = try {
+                withContext(Dispatchers.IO) {
+                    attachmentStore.decryptToTemporaryFile(session, id).use { decrypted ->
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(decrypted.file.absolutePath, bounds)
+                        var sample = 1
+                        while (bounds.outWidth > 0 && bounds.outHeight > 0 &&
+                            (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600)
+                        ) sample *= 2
+                        BitmapFactory.decodeFile(decrypted.file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+                    }
                 }
+            } catch (_: Exception) {
+                null
+            } finally {
+                photoLoading = false
             }
-            photoLoading = false
         }
         AlertDialog(
             onDismissRequest = { showPhoto = false; photoBitmap = null },
