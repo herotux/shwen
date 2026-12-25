@@ -1020,7 +1020,7 @@ private fun AttachmentGallery(
                     AttachmentImageThumbnail(file, session, attachmentStore, onClick = { onOpenImage(file.id) })
                     var menuExpanded by remember(file.id) { mutableStateOf(false) }
                     Box {
-                        TextButton(onClick = { menuExpanded = true }) { Text("عملیات تصویر") }
+                        IconButton(onClick = { menuExpanded = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                             DropdownMenuItem(text = { Text("ویرایش و برش") }, onClick = { menuExpanded = false; onEditImage(file) })
                             DropdownMenuItem(text = { Text("اشتراک‌گذاری") }, onClick = { menuExpanded = false; onShareImage(file) })
