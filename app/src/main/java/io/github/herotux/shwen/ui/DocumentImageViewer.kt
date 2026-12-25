@@ -56,9 +56,8 @@ fun DocumentImageViewer(
     var offsetY by remember(current?.id) { mutableFloatStateOf(0f) }
 
     LaunchedEffect(current?.id, session) {
-        val old = bitmap
+        // Keep old decoded bitmaps valid until Compose has dropped its painter.
         bitmap = null
-        old?.recycle()
         loading = true
         failed = false
         val decoded = try {
@@ -87,12 +86,6 @@ fun DocumentImageViewer(
         bitmap = decoded
         failed = decoded == null
         loading = false
-    }
-
-    DisposableEffect(bitmap) {
-        onDispose {
-            bitmap?.takeIf { !it.isRecycled }?.recycle()
-        }
     }
 
     val transformState = rememberTransformableState { zoomChange, panChange, _ ->
