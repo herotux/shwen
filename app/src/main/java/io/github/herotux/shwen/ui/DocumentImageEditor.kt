@@ -132,7 +132,7 @@ fun DocumentImageEditor(
                                             val scaleX = size.width.toFloat() / bitmap.width
                                             val scaleY = size.height.toFloat() / bitmap.height
                                             val current = corners.toMutableList()
-                                            current[activeCorner] = Point(
+                                            current[activeCorner] = CropPoint(
                                                 (current[activeCorner].x + drag.x / scaleX).coerceIn(0.0, (bitmap.width - 1).toDouble()),
                                                 (current[activeCorner].y + drag.y / scaleY).coerceIn(0.0, (bitmap.height - 1).toDouble())
                                             )
