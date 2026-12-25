@@ -368,13 +368,13 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     }
 
     if (showDocumentDialog) {
-        AddDocumentDialog(people, database != null, { showDocumentDialog = false }) { title, number, ownerId, tags ->
+        AddDocumentDialog(people, database != null, { showDocumentDialog = false }) { title, number, ownerId, tags, issuedDay, expiresDay ->
             val db = database
             if (db != null) scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
                         val now = System.currentTimeMillis()
-                        db.documents.insert(DocumentEntity(UUID.randomUUID().toString(), "builtin-other", ownerId, title, number, null, null, null, null, now, now, tagsText = encodeDocumentTags(tags)))
+                        db.documents.insert(DocumentEntity(UUID.randomUUID().toString(), "builtin-other", ownerId, title, number, null, issuedDay, expiresDay, null, now, now, tagsText = encodeDocumentTags(tags)))
                     }
                     status = "مدرک ثبت شد. حالا می‌توانی فایل آن را اضافه کنی."
                     showDocumentDialog = false
@@ -726,10 +726,13 @@ private fun SettingsPage(modifier: Modifier, status: String, biometricAvailable:
 }
 
 @Composable
-private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDismiss: () -> Unit, onSave: (String, String?, String?, List<String>) -> Unit) {
+private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDismiss: () -> Unit, onSave: (String, String?, String?, List<String>, Long?, Long?) -> Unit) {
     var title by remember { mutableStateOf("") }
     var number by remember { mutableStateOf("") }
     var tagsInput by remember { mutableStateOf("") }
+    var issued by remember { mutableStateOf("") }
+    var expires by remember { mutableStateOf("") }
+    var dateError by remember { mutableStateOf<String?>(null) }
     var ownerId by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     AlertDialog(
@@ -741,6 +744,9 @@ private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDi
                 OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("عنوان مدرک") }, singleLine = true)
                 OutlinedTextField(number, { number = it }, modifier = Modifier.fillMaxWidth(), label = { Text("شماره مدرک (اختیاری)") }, singleLine = true)
                 OutlinedTextField(tagsInput, { tagsInput = it }, modifier = Modifier.fillMaxWidth(), label = { Text("برچسب‌ها") }, placeholder = { Text("مثلاً هویتی، شخصی، مهم") }, supportingText = { Text("برچسب‌ها را با ویرگول از هم جدا کن.") })
+                OutlinedTextField(issued, { issued = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تاریخ صدور (شمسی)") }, placeholder = { Text("۱۴۰۵/۰۱/۱۵") }, singleLine = true)
+                OutlinedTextField(expires, { expires = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تاریخ انقضا (شمسی)") }, placeholder = { Text("۱۴۰۸/۰۱/۱۵") }, singleLine = true)
+                dateError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Box {
                     OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
                         ActionButtonText(people.firstOrNull { it.id == ownerId }?.displayName ?: "بدون تعیین صاحب مدرک")
@@ -752,7 +758,18 @@ private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDi
                 }
             }
         },
-        confirmButton = { Button(enabled = enabled && title.isNotBlank(), onClick = { onSave(title.trim(), number.trim().ifBlank { null }, ownerId, tagsInput.split(',', '،').map { it.trim() }.filter { it.isNotBlank() }.distinct()) }) { ActionButtonText("ثبت مدرک") } },
+        confirmButton = {
+            Button(enabled = enabled && title.isNotBlank(), onClick = {
+                try {
+                    val issuedDay = ShwenPersianDate.parseToEpochDay(issued)
+                    val expiresDay = ShwenPersianDate.parseToEpochDay(expires)
+                    require(issuedDay == null || expiresDay == null || expiresDay >= issuedDay) { "تاریخ انقضا نمی‌تواند قبل از تاریخ صدور باشد." }
+                    onSave(title.trim(), number.trim().ifBlank { null }, ownerId, tagsInput.split(',', '،').map { it.trim() }.filter { it.isNotBlank() }.distinct(), issuedDay, expiresDay)
+                } catch (error: Exception) {
+                    dateError = error.message ?: "تاریخ واردشده معتبر نیست."
+                }
+            }) { ActionButtonText("ثبت مدرک") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { ActionButtonText("انصراف") } }
     )
 }
