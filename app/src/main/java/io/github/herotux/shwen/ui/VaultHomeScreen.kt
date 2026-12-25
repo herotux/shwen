@@ -1748,6 +1748,48 @@ private fun EditDocumentDialog(
 
 
 @Composable
+private fun AddCustomFieldBottomSheet(existingFields: List<DocumentFieldEntity>, onDismiss: () -> Unit, onSave: (DocumentFieldEntity) -> Unit) {
+    var key by remember { mutableStateOf("") }
+    var value by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf(CustomFieldType.TEXT) }
+    var typeMenu by remember { mutableStateOf(false) }
+    var yesNoMenu by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("فیلد سفارشی جدید", style = MaterialTheme.typography.titleLarge)
+            OutlinedTextField(key, { key = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("عنوان فیلد") }, singleLine = true)
+            Box {
+                OutlinedButton(onClick = { typeMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("نوع فیلد: ${type.label}") }
+                DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }) {
+                    CustomFieldType.entries.forEach { option -> DropdownMenuItem(text = { Text(option.label) }, onClick = { type = option; value = ""; typeMenu = false }) }
+                }
+            }
+            when (type) {
+                CustomFieldType.DATE -> ShwenJalaliDateField("مقدار تاریخ", value, { value = it; error = null })
+                CustomFieldType.YES_NO -> Box {
+                    OutlinedButton(onClick = { yesNoMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(value.ifBlank { "انتخاب کنید" }) }
+                    DropdownMenu(expanded = yesNoMenu, onDismissRequest = { yesNoMenu = false }) {
+                        listOf("بله", "خیر").forEach { answer -> DropdownMenuItem(text = { Text(answer) }, onClick = { value = answer; yesNoMenu = false }) }
+                    }
+                }
+                else -> OutlinedTextField(value, { value = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("مقدار") }, minLines = if (type == CustomFieldType.MULTILINE) 2 else 1, maxLines = if (type == CustomFieldType.MULTILINE) 4 else 1, keyboardOptions = KeyboardOptions(keyboardType = when (type) { CustomFieldType.NUMBER, CustomFieldType.AMOUNT, CustomFieldType.PHONE, CustomFieldType.NATIONAL_ID -> androidx.compose.ui.text.input.KeyboardType.Number; CustomFieldType.EMAIL -> androidx.compose.ui.text.input.KeyboardType.Email; else -> androidx.compose.ui.text.input.KeyboardType.Text }))
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            Button(onClick = {
+                try {
+                    require(key.isNotBlank()) { "عنوان فیلد را وارد کن." }
+                    require(value.isNotBlank()) { "مقدار فیلد را وارد کن." }
+                    val normalizedKey = normalizeDocumentSearchText(key.trim())
+                    require(existingFields.none { normalizeDocumentSearchText(it.fieldKey) == normalizedKey }) { "این عنوان قبلاً برای مدرک ثبت شده است." }
+                    if (type == CustomFieldType.DATE) require(ShwenPersianDate.parseToEpochDay(value) != null) { "تاریخ شمسی معتبر انتخاب کن." }
+                    onSave(DocumentFieldEntity(UUID.randomUUID().toString(), existingFields.firstOrNull()?.documentId.orEmpty(), key.trim(), key.trim(), value.trim(), existingFields.size, type.code))
+                } catch (failure: Exception) { error = failure.message ?: "اطلاعات فیلد معتبر نیست." }
+            }, modifier = Modifier.fillMaxWidth()) { Text("افزودن فیلد") }
+        }
+    }
+}
+@Composable
 private fun EditImageMetadataDialog(
     file: DocumentFileEntity,
     onDismiss: () -> Unit,
