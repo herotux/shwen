@@ -844,7 +844,7 @@ private fun DocumentsPage(
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 shape = MaterialTheme.shapes.large,
-                placeholder = { Text("جست‌وجوی عنوان، شماره، صاحب مدرک…") },
+                placeholder = { Text("جست‌وجو در همه اطلاعات مدارک…") },
                 leadingIcon = { Text("⌕", style = MaterialTheme.typography.titleLarge) },
                 trailingIcon = {
                     if (searchQuery.isNotBlank()) IconButton(onClick = { searchQuery = "" }) { Text("×") }
