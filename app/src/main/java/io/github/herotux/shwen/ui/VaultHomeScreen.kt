@@ -872,7 +872,8 @@ fun VaultHomeScreen(
     }
 
     if (showDocumentDialog) {
-        AddDocumentDialog(people, customCategories, database != null, { showDocumentDialog = false }, initialOwnerId = selectedPersonId, suggestedTags = documents.flatMap { decodeDocumentTags(it.tagsText) }.distinct(),
+        AddDocumentDialog(people, customCategories, database != null, { showDocumentDialog = false; pendingPeople.clear() }, initialOwnerId = selectedPersonId, suggestedTags = documents.flatMap { decodeDocumentTags(it.tagsText) }.distinct(),
+            pendingPeople = pendingPeople,
             onAddCategory = { label ->
                 val clean = label.trim()
                 val key = "custom:" + clean
@@ -888,11 +889,12 @@ fun VaultHomeScreen(
                 id
             }) { title, number, ownerId, categoryKey, tags, issuedDay, expiresDay ->
             val db = database
+            val pendingOwner = ownerId?.let { pendingPeople.remove(it) }
             if (db != null) scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
                         val now = System.currentTimeMillis()
-                        ownerId?.let { pendingPeople.remove(it)?.let { person -> db.people.insert(person) } }
+                        pendingOwner?.let { db.people.insert(it) }
                         db.documents.insert(DocumentEntity(UUID.randomUUID().toString(), "builtin-other", ownerId, title, number, null, issuedDay, expiresDay, null, now, now, tagsText = encodeDocumentTags(tags), categoryKey = categoryKey))
                     }
                     status = "مدرک ثبت شد. حالا می‌توانی فایل آن را اضافه کنی."
@@ -945,9 +947,10 @@ fun VaultHomeScreen(
             people = people,
             suggestedTags = documents.flatMap { decodeDocumentTags(it.tagsText) }.distinct(),
             customCategories = customCategories,
+            pendingPeople = pendingPeople,
             onAddCategory = { label ->
                 val clean = label.trim()
-                val key = "custom:" + normalizeDocumentSearchText(clean).replace(" ", "-")
+                val key = "custom:" + clean
                 val db = database
                 if (db != null) scope.launch { try { withContext(Dispatchers.IO) { db.documentCategories.insert(DocumentCategoryEntity(key, clean, System.currentTimeMillis())) } } catch (_: Exception) { status = "این دسته‌بندی قبلاً ثبت شده است." } }
                 key
@@ -956,18 +959,18 @@ fun VaultHomeScreen(
                 val clean = name.trim().replace(Regex("\\s+"), " ")
                 val id = UUID.randomUUID().toString()
                 val now = System.currentTimeMillis()
-                val db = database
-                if (db != null) scope.launch { withContext(Dispatchers.IO) { db.people.insert(PersonEntity(id = id, displayName = clean, relationCode = null, createdAtEpochMillis = now, updatedAtEpochMillis = now, firstName = clean.substringBefore(" "), lastName = clean.substringAfter(" ", ""))) } }
+                pendingPeople[id] = PersonEntity(id = id, displayName = clean, relationCode = null, createdAtEpochMillis = now, updatedAtEpochMillis = now, firstName = clean.substringBefore(" "), lastName = clean.substringAfter(" ", ""))
                 id
             },
             enabled = database != null,
-            onDismiss = { editingDocument = null },
+            onDismiss = { editingDocument = null; pendingPeople.clear() },
             onSave = { updated, updatedFields ->
+                val pendingOwner = updated.ownerPersonId?.let { pendingPeople.remove(it) }
                 scope.launch {
                     try {
                         withContext(Dispatchers.IO) {
                             val db = database ?: error("گاوصندوق قفل است")
-                            updated.ownerPersonId?.let { pendingPeople.remove(it)?.let { person -> db.people.insert(person) } }
+                            pendingOwner?.let { db.people.insert(it) }
                             db.documents.updateWithFields(updated, updatedFields)
                         }
                         editingDocument = null
@@ -2214,7 +2217,7 @@ private fun SettingsInfoRow(title: String, description: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddDocumentDialog(people: List<PersonEntity>, customCategories: List<DocumentCategoryEntity>, enabled: Boolean, onDismiss: () -> Unit, initialOwnerId: String? = null, suggestedTags: List<String> = emptyList(), onAddCategory: (String) -> String, onAddPerson: (String) -> String, onSave: (String, String?, String?, String, List<String>, Long?, Long?) -> Unit) {
+private fun AddDocumentDialog(people: List<PersonEntity>, customCategories: List<DocumentCategoryEntity>, enabled: Boolean, onDismiss: () -> Unit, initialOwnerId: String? = null, suggestedTags: List<String> = emptyList(), onAddCategory: (String) -> String, onAddPerson: (String) -> String, pendingPeople: Map<String, PersonEntity>, onSave: (String, String?, String?, String, List<String>, Long?, Long?) -> Unit) {
     var title by remember { mutableStateOf("") }
     var number by remember { mutableStateOf("") }
     var categoryKey by remember { mutableStateOf("general") }
@@ -2285,6 +2288,7 @@ private fun EditDocumentDialog(
     customCategories: List<DocumentCategoryEntity>,
     onAddCategory: (String) -> String,
     onAddPerson: (String) -> String,
+    pendingPeople: Map<String, PersonEntity>,
     enabled: Boolean,
     onDismiss: () -> Unit,
     onSave: (DocumentEntity, List<DocumentFieldEntity>) -> Unit
