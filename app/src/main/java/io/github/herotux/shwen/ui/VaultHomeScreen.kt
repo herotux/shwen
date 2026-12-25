@@ -60,7 +60,27 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 
-private data class CustomFieldDraft(val key: String, val value: String)
+private enum class CustomFieldType(val code: String, val label: String) {
+    TEXT("TEXT", "متن کوتاه"),
+    MULTILINE("MULTILINE", "متن چندخطی"),
+    NUMBER("NUMBER", "عدد"),
+    AMOUNT("AMOUNT", "مبلغ"),
+    DATE("DATE", "تاریخ شمسی"),
+    PHONE("PHONE", "شماره تلفن"),
+    EMAIL("EMAIL", "ایمیل"),
+    NATIONAL_ID("NATIONAL_ID", "کد ملی"),
+    YES_NO("YES_NO", "بله / خیر");
+
+    companion object {
+        fun fromCode(code: String): CustomFieldType = entries.firstOrNull { it.code == code } ?: TEXT
+    }
+}
+
+private data class CustomFieldDraft(
+    val key: String,
+    val value: String,
+    val type: CustomFieldType = CustomFieldType.TEXT
+)
 
 private data class PendingImageEdit(
     val bitmap: Bitmap,
@@ -1372,7 +1392,7 @@ private fun EditDocumentDialog(
     var title by remember(document.id) { mutableStateOf(document.title) }
     val customFields = remember(document.id) {
         androidx.compose.runtime.mutableStateListOf<CustomFieldDraft>().apply {
-            fields.sortedBy { it.sortOrder }.forEach { add(CustomFieldDraft(it.fieldKey, it.value)) }
+            fields.sortedBy { it.sortOrder }.forEach { add(CustomFieldDraft(it.fieldKey, it.value, CustomFieldType.fromCode(it.fieldType))) }
         }
     }
     var number by remember(document.id) { mutableStateOf(document.documentNumber.orEmpty()) }
@@ -1412,12 +1432,78 @@ private fun EditDocumentDialog(
                 }
                 if (customFields.isEmpty()) Text("مثلاً کلید «کد ملی» و مقدار شماره ملی را اضافه کن.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 customFields.forEachIndexed { index, field ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedTextField(field.key, { customFields[index] = customFields[index].copy(key = it) }, modifier = Modifier.fillMaxWidth(), label = { Text("کلید") }, singleLine = true)
-                            OutlinedTextField(field.value, { customFields[index] = customFields[index].copy(value = it) }, modifier = Modifier.fillMaxWidth(), label = { Text("مقدار") }, singleLine = true)
+                    var typeMenuExpanded by remember(index) { mutableStateOf(false) }
+                    var yesNoMenuExpanded by remember(index) { mutableStateOf(false) }
+                    Column(
+                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.large).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedTextField(
+                                field.key,
+                                { customFields[index] = customFields[index].copy(key = it) },
+                                modifier = Modifier.weight(1f),
+                                label = { Text("عنوان فیلد") },
+                                singleLine = true
+                            )
+                            IconButton(onClick = { customFields.removeAt(index) }) { Text("×", color = MaterialTheme.colorScheme.error) }
                         }
-                        IconButton(onClick = { customFields.removeAt(index) }) { Text("×", color = MaterialTheme.colorScheme.error) }
+                        Box {
+                            OutlinedButton(onClick = { typeMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text("نوع: ${field.type.label}")
+                            }
+                            DropdownMenu(expanded = typeMenuExpanded, onDismissRequest = { typeMenuExpanded = false }) {
+                                CustomFieldType.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option.label) },
+                                        onClick = {
+                                            customFields[index] = customFields[index].copy(type = option)
+                                            typeMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        if (field.type == CustomFieldType.YES_NO) {
+                            Box {
+                                OutlinedButton(onClick = { yesNoMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(field.value.ifBlank { "انتخاب کنید" })
+                                }
+                                DropdownMenu(expanded = yesNoMenuExpanded, onDismissRequest = { yesNoMenuExpanded = false }) {
+                                    listOf("بله", "خیر").forEach { answer ->
+                                        DropdownMenuItem(
+                                            text = { Text(answer) },
+                                            onClick = {
+                                                customFields[index] = customFields[index].copy(value = answer)
+                                                yesNoMenuExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            val keyboardType = when (field.type) {
+                                CustomFieldType.NUMBER, CustomFieldType.AMOUNT, CustomFieldType.PHONE, CustomFieldType.NATIONAL_ID -> androidx.compose.ui.text.input.KeyboardType.Number
+                                CustomFieldType.EMAIL -> androidx.compose.ui.text.input.KeyboardType.Email
+                                else -> androidx.compose.ui.text.input.KeyboardType.Text
+                            }
+                            OutlinedTextField(
+                                field.value,
+                                { customFields[index] = customFields[index].copy(value = it) },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("مقدار") },
+                                placeholder = {
+                                    if (field.type == CustomFieldType.DATE) Text("۱۴۰۵/۰۱/۱۵")
+                                },
+                                keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Next),
+                                singleLine = field.type != CustomFieldType.MULTILINE,
+                                minLines = if (field.type == CustomFieldType.MULTILINE) 2 else 1,
+                                maxLines = if (field.type == CustomFieldType.MULTILINE) 4 else 1
+                            )
+                            if (field.type == CustomFieldType.DATE) {
+                                Text("تاریخ را به تقویم شمسی وارد کن.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
                 dateError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -1429,10 +1515,16 @@ private fun EditDocumentDialog(
                     val issuedDay = ShwenPersianDate.parseToEpochDay(issued)
                     val expiresDay = ShwenPersianDate.parseToEpochDay(expires)
                     require(issuedDay == null || expiresDay == null || expiresDay >= issuedDay) { "تاریخ انقضا نمی‌تواند قبل از تاریخ صدور باشد." }
-                    val validFields = customFields.map { it.key.trim() to it.value.trim() }.filter { it.first.isNotBlank() && it.second.isNotBlank() }
-                    require(validFields.map { normalizeDocumentSearchText(it.first) }.distinct().size == validFields.size) { "کلید فیلدهای اختصاصی نباید تکراری باشد." }
-                    val storedFields = validFields.mapIndexed { index, pair ->
-                        DocumentFieldEntity(UUID.randomUUID().toString(), document.id, pair.first, pair.first, pair.second, index)
+                    val validFields = customFields.filter { it.key.isNotBlank() && it.value.isNotBlank() }
+                    require(validFields.map { normalizeDocumentSearchText(it.key.trim()) }.distinct().size == validFields.size) { "کلید فیلدهای اختصاصی نباید تکراری باشد." }
+                    validFields.filter { it.type == CustomFieldType.DATE }.forEach {
+                        require(ShwenPersianDate.parseToEpochDay(it.value) != null) { "مقدار فیلد «${it.key}» باید تاریخ شمسی معتبر باشد." }
+                    }
+                    val storedFields = validFields.mapIndexed { index, field ->
+                        DocumentFieldEntity(
+                            UUID.randomUUID().toString(), document.id, field.key.trim(), field.key.trim(),
+                            field.value.trim(), index, field.type.code
+                        )
                     }
                     onSave(document.copy(
                         title = title.trim(),
