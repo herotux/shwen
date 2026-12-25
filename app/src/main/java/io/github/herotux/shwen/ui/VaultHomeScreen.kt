@@ -267,7 +267,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                                 .setTitle("فعال‌سازی ورود زیست‌سنجی")
                                 .setSubtitle("برای فعال‌سازی، هویت خود را تأیید کن")
                                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                                .setNegativeButtonText("انصراف")
+                                .setNegativeButtonActionButtonText("انصراف")
                                 .build(),
                             BiometricPrompt.CryptoObject(cipher)
                         )
@@ -550,14 +550,14 @@ private fun SettingsPage(modifier: Modifier, status: String, biometricAvailable:
                 biometricAvailable -> "برای ورود سریع‌تر می‌توانی اثر انگشت را فعال کنی."
                 else -> "زیست‌سنجی قوی روی این دستگاه در دسترس نیست."
             })
-            if (biometricAvailable && !biometricEnrolled) Button(onClick = onEnableBiometric, modifier = Modifier.fillMaxWidth()) { Text("فعال‌سازی اثر انگشت") }
+            if (biometricAvailable && !biometricEnrolled) Button(onClick = onEnableBiometric, modifier = Modifier.fillMaxWidth()) { ActionButtonText("فعال‌سازی اثر انگشت") }
         }
         item { SettingsRow("ذخیره‌سازی", "اطلاعات در فضای خصوصی برنامه و بدون نیاز به اینترنت نگهداری می‌شود.") }
         item { SettingsRow("وضعیت", status) }
         item {
             SettingsRow("پشتیبان‌گیری و بازیابی", "این قابلیت هنوز آماده نشده است. تا آن زمان از اطلاعات واقعی استفاده نکن.")
         }
-        item { OutlinedButton(onClick = onLock, modifier = Modifier.fillMaxWidth()) { Text("قفل‌کردن گاوصندوق") } }
+        item { OutlinedButton(onClick = onLock, modifier = Modifier.fillMaxWidth()) { ActionButtonText("قفل‌کردن گاوصندوق") } }
     }
 }
 
@@ -588,8 +588,8 @@ private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDi
                 }
             }
         },
-        confirmButton = { Button(enabled = enabled && title.isNotBlank(), onClick = { onSave(title.trim(), number.trim().ifBlank { null }, ownerId, tagsInput.split(',', '،').map { it.trim() }.filter { it.isNotBlank() }.distinct()) }) { Text("ثبت مدرک") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        confirmButton = { Button(enabled = enabled && title.isNotBlank(), onClick = { onSave(title.trim(), number.trim().ifBlank { null }, ownerId, tagsInput.split(',', '،').map { it.trim() }.filter { it.isNotBlank() }.distinct()) }) { ActionButtonText("ثبت مدرک") } },
+        dismissButton = { TextButton(onClick = onDismiss) { ActionButtonText("انصراف") } }
     )
 }
 
@@ -600,8 +600,8 @@ private fun AddPersonDialog(enabled: Boolean, onDismiss: () -> Unit, onSave: (St
         onDismissRequest = onDismiss,
         title = { Text("افزودن عضو خانواده") },
         text = { OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام و نام خانوادگی") }, singleLine = true) },
-        confirmButton = { Button(enabled = enabled && name.isNotBlank(), onClick = { onSave(name.trim()) }) { Text("ثبت عضو") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        confirmButton = { Button(enabled = enabled && name.isNotBlank(), onClick = { onSave(name.trim()) }) { ActionButtonText("ثبت عضو") } },
+        dismissButton = { TextButton(onClick = onDismiss) { ActionButtonText("انصراف") } }
     )
 }
 
@@ -875,7 +875,7 @@ private fun SearchDocumentsDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
+        confirmButton = { TextButton(onClick = onDismiss) { ActionButtonText("بستن") } }
     )
 }
 
