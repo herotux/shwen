@@ -15,6 +15,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.rememberSnapFlingBehavior
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -386,6 +388,12 @@ private fun DashboardPage(
     onSearch: () -> Unit, onOpenImage: (String) -> Unit
 ) {
     var selectedDeckDocumentId by remember { mutableStateOf<String?>(null) }
+    val deckDocuments = remember(documents) { documents.sortedByDescending { it.updatedAtEpochMillis } }
+    val deckState = rememberLazyListState()
+    LaunchedEffect(selectedDeckDocumentId, deckDocuments) {
+        val selectedIndex = deckDocuments.indexOfFirst { it.id == selectedDeckDocumentId }
+        if (selectedIndex >= 0) deckState.animateScrollToItem(selectedIndex)
+    }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -441,13 +449,20 @@ private fun DashboardPage(
             if (documents.isEmpty()) {
                 EmptyState("هنوز مدرکی ثبت نشده", "اولین مدرک خود را اضافه کن تا اینجا نمایش داده شود.", "ثبت اولین مدرک", onAddDocument)
             } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-                    items(documents.sortedByDescending { it.updatedAtEpochMillis }, key = { it.id }) { doc ->
+                LazyRow(
+                    state = deckState,
+                    flingBehavior = rememberSnapFlingBehavior(lazyListState = deckState),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(horizontal = 28.dp, vertical = 8.dp)
+                ) {
+                    items(deckDocuments, key = { it.id }) { doc ->
                         val cover = files.firstOrNull { it.documentId == doc.id && it.mimeType.startsWith("image/") }
-                        DocumentDeckCard(doc, files.count { it.documentId == doc.id }, selectedDeckDocumentId == doc.id, cover, session, attachmentStore) {
-                            selectedDeckDocumentId = doc.id
-                            cover?.let { onOpenImage(it.id) }
-                        }
+                        DocumentDeckCard(
+                            doc, files.count { it.documentId == doc.id }, selectedDeckDocumentId == doc.id,
+                            cover, session, attachmentStore,
+                            onSelect = { selectedDeckDocumentId = doc.id },
+                            onOpenImage = { cover?.let { onOpenImage(it.id) } }
+                        )
                     }
                 }
                 documents.firstOrNull { it.id == selectedDeckDocumentId }?.let { selected ->
@@ -670,9 +685,9 @@ private fun EmptyState(title: String, description: String, action: String, onAct
 }
 
 @Composable
-private fun DocumentDeckCard(document: DocumentEntity, fileCount: Int, selected: Boolean, previewFile: DocumentFileEntity?, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onClick: () -> Unit) {
+private fun DocumentDeckCard(document: DocumentEntity, fileCount: Int, selected: Boolean, previewFile: DocumentFileEntity?, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onSelect: () -> Unit, onOpenImage: () -> Unit) {
     Card(
-        modifier = Modifier.width(if (selected) 252.dp else 236.dp).height(326.dp).animateContentSize().clickable(onClick = onClick),
+        modifier = Modifier.width(if (selected) 252.dp else 236.dp).height(326.dp).animateContentSize().clickable(onClick = onSelect),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = androidx.compose.foundation.BorderStroke(
@@ -686,7 +701,7 @@ private fun DocumentDeckCard(document: DocumentEntity, fileCount: Int, selected:
                 contentAlignment = Alignment.Center
             ) {
                 if (previewFile != null) {
-                    AttachmentImageThumbnail(previewFile, session, attachmentStore, width = 236.dp, height = 218.dp)
+                    AttachmentImageThumbnail(previewFile, session, attachmentStore, onClick = onOpenImage, width = 236.dp, height = 218.dp)
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("▤", style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.primary)
