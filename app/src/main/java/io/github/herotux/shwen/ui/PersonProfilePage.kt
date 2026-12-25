@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.github.herotux.shwen.data.bank.BankCardRules
+import io.github.herotux.shwen.R
 import io.github.herotux.shwen.data.database.entity.BankCardEntity
 import io.github.herotux.shwen.data.database.entity.DocumentEntity
 import io.github.herotux.shwen.data.database.entity.DocumentFileEntity
@@ -118,7 +120,8 @@ fun PersonProfilePage(
 
     fun startCardScan() {
         try {
-            val file = File.createTempFile("shwen-bank-card-", ".jpg", context.cacheDir)
+            val scanDirectory = File(context.cacheDir, "shared-images").apply { mkdirs() }
+            val file = File.createTempFile("shwen-bank-card-", ".jpg", scanDirectory)
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             scanFile = file
             scanUri = uri
@@ -301,8 +304,9 @@ private fun ProfileValueRow(label: String, value: String) {
 
 @Composable
 private fun BankCardVisual(card: BankCardEntity, onDelete: () -> Unit) {
-    val identity = BankCardRules.detect(card.cardNumber, card.iban)
+    val identity = BankCardRules.byCode(card.bankCode)
     val color = Color(identity.colorHex)
+    val logoResource = bankLogoResource(card.bankCode)
     var menu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     Card(
@@ -313,8 +317,14 @@ private fun BankCardVisual(card: BankCardEntity, onDelete: () -> Unit) {
     ) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.18f), modifier = Modifier.size(42.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Text(card.bankName.take(1), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+                Surface(shape = CircleShape, color = Color.White, modifier = Modifier.size(48.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (logoResource != null) {
+                            Image(painter = painterResource(logoResource), contentDescription = card.bankName, modifier = Modifier.fillMaxSize().padding(4.dp))
+                        } else {
+                            Text(card.bankName.take(1), color = color, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     Text(card.bankName, color = Color.White, style = MaterialTheme.typography.titleMedium)
@@ -350,12 +360,17 @@ private fun BankCardVisual(card: BankCardEntity, onDelete: () -> Unit) {
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("شماره شبا", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
-                    Text(card.iban?.chunked(4)?.joinToString(" ") ?: "ثبت نشده", color = Color.White, style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr))
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("شماره شبا", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
+                        Text(card.iban?.chunked(4)?.joinToString(" ") ?: "ثبت نشده", color = Color.White, style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr))
+                    }
+                    TextButton(onClick = { copyBankValue(context, "شماره کارت", card.cardNumber) }) { Text("کپی کارت", color = Color.White) }
                 }
-                TextButton(onClick = { copyBankValue(context, "شماره کارت", card.cardNumber) }) { Text("کپی کارت", color = Color.White) }
+                if (!card.accountNumber.isNullOrBlank()) {
+                    Text("شماره حساب: ${card.accountNumber}", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr))
+                }
             }
         }
     }
@@ -458,4 +473,44 @@ fun EditPersonProfileDialog(person: PersonEntity, onDismiss: () -> Unit, onSave:
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
+}
+
+private fun bankLogoResource(code: String): Int? = when (code) {
+    "melli" -> R.drawable.bank_logo_melli
+    "mellat" -> R.drawable.bank_logo_mellat
+    "tejarat" -> R.drawable.bank_logo_tejarat
+    "sepah" -> R.drawable.bank_logo_sepah
+    "pasargad" -> R.drawable.bank_logo_pasargad
+    "saman" -> R.drawable.bank_logo_saman
+    "saderat" -> R.drawable.bank_logo_saderat
+    "parsian" -> R.drawable.bank_logo_parsian
+    "keshavarzi" -> R.drawable.bank_logo_keshavarzi
+    "maskan" -> R.drawable.bank_logo_maskan
+    "refah" -> R.drawable.bank_logo_refah
+    "shahr" -> R.drawable.bank_logo_shahr
+    "eghtesad_novin" -> R.drawable.bank_logo_eghtesad_novin
+    "karafarin" -> R.drawable.bank_logo_karafarin
+    "sina" -> R.drawable.bank_logo_sina
+    "gardeshgari" -> R.drawable.bank_logo_gardeshgari
+    "iran_zamin" -> R.drawable.bank_logo_iran_zamin
+    "khavarmianeh" -> R.drawable.bank_logo_khavarmianeh
+    "dey" -> R.drawable.bank_logo_dey
+    "ayandeh" -> R.drawable.bank_logo_ayandeh
+    "sarmayeh" -> R.drawable.bank_logo_sarmayeh
+    "post" -> R.drawable.bank_logo_post
+    "resalat" -> R.drawable.bank_logo_resalat
+    "tosee_taavon" -> R.drawable.bank_logo_tosee_taavon
+    "tosee_saderat" -> R.drawable.bank_logo_tosee_saderat
+    "sanat_madan" -> R.drawable.bank_logo_sanat_madan
+    "mehr_iran" -> R.drawable.bank_logo_mehr_iran
+    "melal" -> R.drawable.bank_logo_melal
+    "noor" -> R.drawable.bank_logo_noor
+    "bankino" -> R.drawable.bank_logo_bankino
+    "blubank" -> R.drawable.bank_logo_blubank
+    "banket" -> R.drawable.bank_logo_banket
+    "abank" -> R.drawable.bank_logo_abank
+    "tobank" -> R.drawable.bank_logo_tobank
+    "omidbank" -> R.drawable.bank_logo_omidbank
+    "wepod" -> R.drawable.bank_logo_wepod
+    else -> null
 }
