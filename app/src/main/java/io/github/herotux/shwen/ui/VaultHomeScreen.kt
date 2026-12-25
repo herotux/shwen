@@ -495,7 +495,6 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 if (profile == null) {
                     FamilyPage(
                         Modifier.padding(padding), people, documents, session, attachmentStore, { showPersonDialog = true },
-                        onPickProfile = ::pickProfilePhoto,
                         onSelectPerson = { person -> selectedPersonProfileId = person.id }
                     )
                 } else {
@@ -619,6 +618,11 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                         biometricStore.clearEnrollment()
                         status = "این دستگاه امکان فعال‌سازی امن زیست‌سنجی را فراهم نکرد."
                     }
+                },
+                onDisableBiometric = {
+                    biometricStore.clearEnrollment()
+                    biometricEnrolled = false
+                    status = "ورود با اثر انگشت غیرفعال شد؛ رمز اصلی همچنان فعال است."
                 },
                 onLock = ::lockVault
             )
@@ -1701,7 +1705,7 @@ private fun documentCategoryLabel(key: String): String = when (key.lowercase()) 
 }
 
 @Composable
-private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onAdd: () -> Unit, onPickProfile: (String) -> Unit, onSelectPerson: (PersonEntity) -> Unit) {
+private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onAdd: () -> Unit, onSelectPerson: (PersonEntity) -> Unit) {
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         PageHeader("اشخاص", "افرادی که مدارکشان در این گاوصندوق نگهداری می‌شود")
         if (people.isEmpty()) {
@@ -1721,7 +1725,6 @@ private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents
                                 Text(person.displayName, style = MaterialTheme.typography.titleMedium)
                                 Text("${count} مدرک ثبت‌شده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = { onPickProfile(person.id) }) { Text("📷", style = MaterialTheme.typography.titleMedium) }
                         }
                     }
                 }
@@ -1771,23 +1774,137 @@ fun PersonProfileAvatar(
 }
 
 @Composable
-private fun SettingsPage(modifier: Modifier, status: String, biometricAvailable: Boolean, biometricEnrolled: Boolean, onEnableBiometric: () -> Unit, onLock: () -> Unit) {
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { PageHeader("تنظیمات", "امنیت و وضعیت فضای شخصی") }
+private fun SettingsPage(
+    modifier: Modifier,
+    status: String,
+    biometricAvailable: Boolean,
+    biometricEnrolled: Boolean,
+    onEnableBiometric: () -> Unit,
+    onDisableBiometric: () -> Unit,
+    onLock: () -> Unit
+) {
+    val context = LocalContext.current
+    val versionName = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "نامشخص"
+        }.getOrDefault("نامشخص")
+    }
+
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        item { PageHeader("تنظیمات", "مدیریت امنیت و اطلاعات گاوصندوق") }
         item {
-            SettingsRow("ورود زیست‌سنجی", when {
-                biometricEnrolled -> "ورود با اثر انگشت فعال است."
-                biometricAvailable -> "برای ورود سریع‌تر می‌توانی اثر انگشت را فعال کنی."
-                else -> "زیست‌سنجی قوی روی این دستگاه در دسترس نیست."
-            })
-            if (biometricAvailable && !biometricEnrolled) Button(onClick = onEnableBiometric, modifier = Modifier.fillMaxWidth()) { ActionButtonText("فعال‌سازی اثر انگشت") }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("امنیت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = MaterialTheme.shapes.extraLarge
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(
+                                Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("⌁", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.headlineSmall)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("ورود با اثر انگشت", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    when {
+                                        biometricEnrolled -> "فعال است؛ ورود سریع و امن در دسترس است."
+                                        biometricAvailable -> "غیرفعال است؛ می‌توانی آن را فعال کنی."
+                                        else -> "زیست‌سنجی قوی در این دستگاه در دسترس نیست."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                if (biometricEnrolled) "فعال" else "خاموش",
+                                color = if (biometricEnrolled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        if (biometricEnrolled) {
+                            OutlinedButton(onClick = onDisableBiometric, modifier = Modifier.fillMaxWidth()) {
+                                ActionButtonText("غیرفعال‌کردن اثر انگشت")
+                            }
+                        } else {
+                            Button(
+                                onClick = onEnableBiometric,
+                                enabled = biometricAvailable,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { ActionButtonText("فعال‌سازی اثر انگشت") }
+                        }
+                    }
+                }
+            }
         }
-        item { SettingsRow("ذخیره‌سازی", "اطلاعات در فضای خصوصی برنامه و بدون نیاز به اینترنت نگهداری می‌شود.") }
-        item { SettingsRow("وضعیت", status) }
         item {
-            SettingsRow("پشتیبان‌گیری و بازیابی", "این قابلیت هنوز آماده نشده است. تا آن زمان از اطلاعات واقعی استفاده نکن.")
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("حریم خصوصی و ذخیره‌سازی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = MaterialTheme.shapes.extraLarge
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SettingsInfoRow("ذخیره‌سازی", "اطلاعات و فایل‌ها داخل فضای خصوصی و رمزگذاری‌شده برنامه نگهداری می‌شوند.")
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        SettingsInfoRow("اتصال اینترنت", "برای مشاهده و مدیریت مدارک به اینترنت نیاز نیست.")
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        SettingsInfoRow("پشتیبان‌گیری", "امکان تهیه نسخه پشتیبان هنوز در این نسخه فعال نشده است.")
+                    }
+                }
+            }
         }
-        item { OutlinedButton(onClick = onLock, modifier = Modifier.fillMaxWidth()) { ActionButtonText("قفل‌کردن گاوصندوق") } }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("درباره برنامه", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = MaterialTheme.shapes.extraLarge
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SettingsInfoRow("شوون", "جای امن چیزهای مهم")
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        SettingsInfoRow("نسخه برنامه", versionName)
+                    }
+                }
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                shape = MaterialTheme.shapes.large
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("وضعیت گاوصندوق", style = MaterialTheme.typography.labelLarge)
+                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item {
+            OutlinedButton(onClick = onLock, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                ActionButtonText("قفل‌کردن گاوصندوق")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsInfoRow(title: String, description: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
