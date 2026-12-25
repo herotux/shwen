@@ -75,7 +75,6 @@ fun PersonProfilePage(
                     Text("پروفایل شخص", style = MaterialTheme.typography.titleLarge)
                     Text("مدارک، اطلاعات هویتی و کارت‌های بانکی", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = onEditProfile) { Text("ویرایش پروفایل") }
             }
         }
         item {
@@ -112,7 +111,12 @@ fun PersonProfilePage(
             }
         }
         item {
-            ProfileSectionHeader("اطلاعات هویتی", "اطلاعات ثابت این شخص")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    ProfileSectionHeader("اطلاعات هویتی", "اطلاعات ثابت این شخص")
+                }
+                TextButton(onClick = onEditProfile) { Text("ویرایش اطلاعات") }
+            }
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                     ProfileValueRow("نام", person.firstName)
