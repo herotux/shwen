@@ -134,6 +134,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     val biometricStore = remember(context) { BiometricVaultKeyStore(context.applicationContext) }
     val activity = context as? FragmentActivity
     var pendingDocumentId by remember { mutableStateOf<String?>(null) }
+    var pendingPersonId by remember { mutableStateOf<String?>(null) }
     var pendingImageEdit by remember { mutableStateOf<PendingImageEdit?>(null) }
     val attachmentStore = remember(context) {
         EncryptedAttachmentStore(
@@ -199,7 +200,31 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         pickerActive = false
         val documentId = pendingDocumentId
         pendingDocumentId = null
-        if (uri != null && documentId != null) {
+        val personId = pendingPersonId
+        pendingPersonId = null
+        if (uri != null && personId != null) {
+            val db = database
+            if (db != null) scope.launch {
+                var newEncryptedId: String? = null
+                try {
+                    withContext(Dispatchers.IO) {
+                        val person = db.people.findById(personId) ?: error("شخص پیدا نشد")
+                        val bitmap = decodeDocumentImage(uri, context) ?: error("تصویر قابل خواندن نیست")
+                        val output = ByteArrayOutputStream()
+                        check(bitmap.compress(Bitmap.CompressFormat.JPEG, 84, output)) { "فشرده‌سازی تصویر ناموفق بود" }
+                        val id = UUID.randomUUID().toString().replace("-", "")
+                        newEncryptedId = id
+                        attachmentStore.encrypt(session, id, ByteArrayInputStream(output.toByteArray()))
+                        db.people.update(person.copy(profileImageEncryptedId = id, updatedAtEpochMillis = System.currentTimeMillis()))
+                        person.profileImageEncryptedId?.let { oldId -> attachmentStore.delete(oldId) }
+                    }
+                    status = "تصویر پروفایل ذخیره شد."
+                } catch (_: Exception) {
+                    newEncryptedId?.let { id -> withContext(Dispatchers.IO) { attachmentStore.delete(id) } }
+                    status = "ذخیره تصویر پروفایل انجام نشد."
+                }
+            }
+        } else if (uri != null && documentId != null) {
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
             val name = uri.lastPathSegment?.substringAfterLast('/')?.take(120)?.takeIf { it.isNotBlank() } ?: "پیوست"
             if (mime.startsWith("image/")) {
@@ -236,6 +261,17 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+    fun pickProfilePhoto(personId: String) {
+        pendingPersonId = personId
+        pickerActive = true
+        try {
+            importLauncher.launch(arrayOf("image/*"))
+        } catch (_: Exception) {
+            pendingPersonId = null
+            pickerActive = false
+            status = "بازکردن انتخاب‌گر تصویر انجام نشد."
         }
     }
     fun pickFile(id: String) {
@@ -410,7 +446,8 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 }
             )
             VaultTab.FAMILY -> FamilyPage(
-                Modifier.padding(padding), people, documents, { showPersonDialog = true },
+                Modifier.padding(padding), people, documents, session, attachmentStore, { showPersonDialog = true },
+                onPickProfile = ::pickProfilePhoto,
                 onSelectPerson = { person ->
                     selectedPersonId = person.id
                     selectedDocumentId = null
@@ -1521,7 +1558,7 @@ private fun documentCategoryLabel(key: String): String = when (key.lowercase()) 
 }
 
 @Composable
-private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, onAdd: () -> Unit, onSelectPerson: (PersonEntity) -> Unit) {
+private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onAdd: () -> Unit, onPickProfile: (String) -> Unit, onSelectPerson: (PersonEntity) -> Unit) {
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         PageHeader("اشخاص", "افرادی که مدارکشان در این گاوصندوق نگهداری می‌شود")
         if (people.isEmpty()) {
@@ -1535,17 +1572,56 @@ private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents
                     val count = documents.count { it.ownerPersonId == person.id }
                     Card(modifier = Modifier.fillMaxWidth().clickable { onSelectPerson(person) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                                Text(person.displayName.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleLarge)
-                            }
+                            PersonProfileAvatar(person, session, attachmentStore, Modifier.size(54.dp))
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(person.displayName, style = MaterialTheme.typography.titleMedium)
                                 Text("${count} مدرک ثبت‌شده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            IconButton(onClick = { onPickProfile(person.id) }) { Text("📷", style = MaterialTheme.typography.titleMedium) }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonProfileAvatar(
+    person: PersonEntity,
+    session: VaultSession,
+    attachmentStore: EncryptedAttachmentStore,
+    modifier: Modifier = Modifier
+) {
+    var bitmap by remember(person.id, person.profileImageEncryptedId) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(person.profileImageEncryptedId, session) {
+        bitmap = person.profileImageEncryptedId?.let { encryptedId ->
+            try {
+                withContext(Dispatchers.IO) {
+                    attachmentStore.decryptToTemporaryFile(session, encryptedId).use { decrypted ->
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(decrypted.file.absolutePath, bounds)
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@use null
+                        var sample = 1
+                        while (bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256) sample *= 2
+                        BitmapFactory.decodeFile(decrypted.file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+                    }
+                }
+            } catch (_: Exception) { null }
+        }
+    }
+    Surface(modifier = modifier, shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+        if (bitmap != null) {
+            androidx.compose.foundation.Image(
+                bitmap = bitmap!!.asImageBitmap(),
+                contentDescription = "تصویر ${person.displayName}",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Box(contentAlignment = Alignment.Center) {
+                Text(person.displayName.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleLarge)
             }
         }
     }
