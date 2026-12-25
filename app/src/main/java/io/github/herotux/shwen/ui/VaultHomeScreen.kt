@@ -804,9 +804,12 @@ private fun DocumentsPage(
     val matchingFiles = remember(files, matchingDocuments, searchTokens) {
         if (searchTokens.isEmpty()) emptyList() else {
             val allowedIds = matchingDocuments.mapTo(hashSetOf()) { it.id }
-            files.filter { file -> file.documentId in allowedIds && searchTokens.all { token ->
-                normalizeDocumentSearchText(listOf(file.displayName, file.mimeType, file.imageNote, file.imageTagsText).filterNotNull().joinToString(" ")).contains(token)
-            } }
+            files.filter { file ->
+                val searchableFile = normalizeDocumentSearchText(
+                    listOf(file.displayName, file.mimeType, file.imageNote, file.imageTagsText).filterNotNull().joinToString(" ")
+                )
+                file.documentId in allowedIds && searchTokens.all(searchableFile::contains)
+            }
         }
     }
     val matchingCustomFields = remember(matchingDocuments, documentFields, searchTokens) {
@@ -1028,7 +1031,7 @@ private fun DocumentsPage(
                     FilterChip(selected = resultKind == SearchResultKind.FILES, onClick = { resultKind = SearchResultKind.FILES }, label = { Text("فایل‌ها و تصاویر") })
                 }
             }
-            if (matchingDocuments.isEmpty()) {
+            if (matchingDocuments.isEmpty() || (resultKind == SearchResultKind.FILES && matchingFiles.isEmpty()) || (resultKind == SearchResultKind.FIELDS && matchingCustomFields.isEmpty())) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     EmptyState("نتیجه‌ای پیدا نشد", "عبارت جست‌وجو یا فیلترها را تغییر بده.", "پاک‌کردن فیلترها") { searchQuery = ""; filters = DocumentLibraryFilters() }
                 }
