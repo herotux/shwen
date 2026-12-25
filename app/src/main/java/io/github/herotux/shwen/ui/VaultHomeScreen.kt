@@ -799,17 +799,25 @@ private fun DocumentsPage(
         }
     }
     val isSearchingOrFiltering = normalizedQuery.isNotBlank() || activeFiltersCount > 0
-    val matchingCustomFields = remember(matchingDocuments, documentFields, normalizedQuery) {
-        if (normalizedQuery.isBlank()) emptyList()
+    val searchTokens = remember(normalizedQuery) { normalizedQuery.split(Regex("\\s+")).filter(String::isNotBlank).distinct() }
+    val matchingFiles = remember(files, matchingDocuments, searchTokens) {
+        if (searchTokens.isEmpty()) emptyList() else {
+            val allowedIds = matchingDocuments.mapTo(hashSetOf()) { it.id }
+            files.filter { file -> file.documentId in allowedIds && searchTokens.all { token ->
+                normalizeDocumentSearchText(listOf(file.displayName, file.mimeType, file.imageNote, file.imageTagsText).filterNotNull().joinToString(" ")).contains(token)
+            } }
+        }
+    }
+    val matchingCustomFields = remember(matchingDocuments, documentFields, searchTokens) {
+        if (searchTokens.isEmpty()) emptyList()
         else {
-            val tokens = normalizedQuery.split(Regex("\\s+")).filter(String::isNotBlank)
             matchingDocuments.flatMap { document ->
                 documentFields[document.id].orEmpty()
                     .filter { field ->
                         val fieldText = normalizeDocumentSearchText(
                             listOf(field.fieldKey, field.displayLabel, field.value).joinToString(" ")
                         )
-                        tokens.all { token -> fieldText.contains(token) }
+                        searchTokens.all { token -> fieldText.contains(token) }
                     }
                     .map { field -> document to field }
             }
@@ -1017,6 +1025,23 @@ private fun DocumentsPage(
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
+                    if (matchingFiles.isNotEmpty()) {
+                        item { LibrarySectionHeader("فایل‌ها و تصاویر", "${matchingFiles.size} پیوست منطبق با جست‌وجو") }
+                        items(matchingFiles, key = { "file-${it.id}" }) { file ->
+                            val parent = documentById[file.documentId]
+                            if (parent != null) Card(modifier = Modifier.fillMaxWidth().clickable { onSelectDocument(parent) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                                Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                                    Text(if (file.mimeType.startsWith("image/")) "▧" else "▤", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(file.displayName, style = MaterialTheme.typography.titleSmall)
+                                        Text(parent.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (!file.imageNote.isNullOrBlank()) Text(file.imageNote!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                    }
+                                    Text("بازکردن", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
                     if (matchingCustomFields.isNotEmpty()) {
                         item {
                             LibrarySectionHeader("فیلدهای سفارشی", "${matchingCustomFields.size} فیلد منطبق با جست‌وجو")
