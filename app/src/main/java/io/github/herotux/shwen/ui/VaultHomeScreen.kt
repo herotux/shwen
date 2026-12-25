@@ -120,6 +120,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var showPersonDialog by remember { mutableStateOf(false) }
     var addingContentDocumentId by remember { mutableStateOf<String?>(null) }
     var addingCustomFieldDocumentId by remember { mutableStateOf<String?>(null) }
+    var selectedFieldForActions by remember { mutableStateOf<DocumentFieldEntity?>(null) }
     var selectedDocumentId by remember { mutableStateOf<String?>(null) }
     var selectedPersonId by remember { mutableStateOf<String?>(null) }
     var editingDocument by remember { mutableStateOf<DocumentEntity?>(null) }
@@ -472,6 +473,26 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         }
     }
 
+    selectedFieldForActions?.let { field ->
+        ModalBottomSheet(onDismissRequest = { selectedFieldForActions = null }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(field.displayLabel.ifBlank { field.fieldKey }, style = MaterialTheme.typography.titleLarge)
+                Text(field.value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ListItem(headlineContent = { Text("کپی مقدار") }, leadingContent = { Text("▣") }, modifier = Modifier.clickable {
+                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(field.fieldKey, field.value))
+                    selectedFieldForActions = null
+                    status = "مقدار فیلد کپی شد."
+                })
+                ListItem(headlineContent = { Text("اشتراک‌گذاری فیلد") }, leadingContent = { Text("↗") }, modifier = Modifier.clickable {
+                    val value = "${field.displayLabel.ifBlank { field.fieldKey }}: ${field.value}"
+                    val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, value) }
+                    context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری فیلد"))
+                    selectedFieldForActions = null
+                })
+            }
+        }
+    }
+
     if (showDocumentDialog) {
         AddDocumentDialog(people, database != null, { showDocumentDialog = false }, initialOwnerId = selectedPersonId) { title, number, ownerId, tags, issuedDay, expiresDay ->
             val db = database
@@ -592,10 +613,10 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                         val now = System.currentTimeMillis()
                         db.people.insert(PersonEntity(UUID.randomUUID().toString(), name, null, now, now))
                     }
-                    status = "عضو خانواده ثبت شد."
+                    status = "عضو اشخاص ثبت شد."
                     showPersonDialog = false
                 } catch (_: Exception) {
-                    status = "ثبت عضو خانواده انجام نشد."
+                    status = "ثبت عضو اشخاص انجام نشد."
                 }
             }
         }
@@ -966,11 +987,7 @@ private fun DocumentsPage(
                                     }) { Text("اشتراک") }
                                 }
                                 visibleFields.forEach { field ->
-                                    Card(Modifier.fillMaxWidth().clickable {
-                                        val value = "${field.displayLabel.ifBlank { field.fieldKey }}: ${field.value}"
-                                        val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, value) }
-                                        context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری فیلد"))
-                                    }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large) {
+                                    Card(Modifier.fillMaxWidth().clickable { selectedFieldForActions = field }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large) {
                                         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(field.displayLabel.ifBlank { field.fieldKey }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Text(field.value, style = MaterialTheme.typography.bodyLarge)
@@ -1006,7 +1023,7 @@ private fun DocumentsPage(
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                PageHeader(if (personName == null) "مدارک" else "مدارک ${personName}", if (personName == null) "کتابخانه امن اسناد خانواده" else "مدارک ثبت‌شده به نام این عضو")
+                PageHeader(if (personName == null) "مدارک" else "مدارک ${personName}", if (personName == null) "کتابخانه امن اسناد اشخاص" else "مدارک ثبت‌شده به نام این عضو")
             }
             if (personName != null) {
                 Column(horizontalAlignment = Alignment.End) {
@@ -1513,7 +1530,7 @@ private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item { Text("${people.size} عضو خانواده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text("${people.size} عضو اشخاص", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(people, key = { it.id }) { person ->
                     val count = documents.count { it.ownerPersonId == person.id }
                     Card(modifier = Modifier.fillMaxWidth().clickable { onSelectPerson(person) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
