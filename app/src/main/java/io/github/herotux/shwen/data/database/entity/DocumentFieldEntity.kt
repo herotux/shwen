@@ -31,5 +31,6 @@ data class DocumentFieldEntity(
     val fieldKey: String,
     val displayLabel: String,
     val value: String,
-    val sortOrder: Int
+    val sortOrder: Int,
+    val fieldType: String = "TEXT"
 )

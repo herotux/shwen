@@ -1,5 +1,6 @@
 package io.github.herotux.shwen.data.database.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -29,7 +30,9 @@ import androidx.room.PrimaryKey
         Index(value = ["ownerPersonId"]),
         Index(value = ["documentTypeId"]),
         Index(value = ["archivedAtEpochMillis"]),
-        Index(value = ["expiresOnEpochDay"])
+        Index(value = ["expiresOnEpochDay"]),
+        Index(value = ["isFavorite", "updatedAtEpochMillis"]),
+        Index(value = ["lastViewedAtEpochMillis"])
     ]
 )
 data class DocumentEntity(
@@ -45,5 +48,11 @@ data class DocumentEntity(
     val notes: String?,
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
-    val archivedAtEpochMillis: Long? = null
+    val archivedAtEpochMillis: Long? = null,
+    @ColumnInfo(defaultValue = "'[]'")
+    val tagsText: String = "[]",
+    @ColumnInfo(defaultValue = "0")
+    val isFavorite: Boolean = false,
+    val lastViewedAtEpochMillis: Long? = null,
+    val coverFileId: String? = null
 )

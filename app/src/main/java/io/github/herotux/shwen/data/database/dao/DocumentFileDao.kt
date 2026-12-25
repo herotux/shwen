@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import io.github.herotux.shwen.data.database.entity.DocumentFileEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -20,6 +21,9 @@ interface DocumentFileDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(file: DocumentFileEntity)
+
+    @Update
+    suspend fun update(file: DocumentFileEntity)
 
     @Query("DELETE FROM document_files WHERE id = :id")
     suspend fun delete(id: String): Int

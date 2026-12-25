@@ -71,6 +71,35 @@ class VaultDatabaseHandle private constructor(
     }
 
     companion object {
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE document_fields ADD COLUMN fieldType TEXT NOT NULL DEFAULT 'TEXT'")
+            }
+        }
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE documents ADD COLUMN coverFileId TEXT")
+                db.execSQL("ALTER TABLE document_files ADD COLUMN imageNote TEXT")
+                db.execSQL("ALTER TABLE document_files ADD COLUMN imageTagsText TEXT NOT NULL DEFAULT '[]'")
+            }
+        }
+
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE documents ADD COLUMN isFavorite INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE documents ADD COLUMN lastViewedAtEpochMillis INTEGER")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_documents_isFavorite_updatedAtEpochMillis ON documents(isFavorite, updatedAtEpochMillis)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_documents_lastViewedAtEpochMillis ON documents(lastViewedAtEpochMillis)")
+            }
+        }
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE documents ADD COLUMN tagsText TEXT NOT NULL DEFAULT '[]'")
+            }
+        }
+
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -102,7 +131,7 @@ class VaultDatabaseHandle private constructor(
                     databaseFile.absolutePath
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     // Avoid persistent WAL/SHM sidecars until their on-device
                     // confidentiality and lock cleanup are explicitly verified.
                     .setJournalMode(androidx.room.RoomDatabase.JournalMode.TRUNCATE)

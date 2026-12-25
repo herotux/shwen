@@ -48,6 +48,28 @@ Dark mode should use deep green-charcoal surfaces and preserve contrast; it must
 - Bottom navigation: 4–5 primary destinations maximum; secondary areas live under “More”.
 - Bottom sheets and dialogs use the same surface, spacing and typography rules.
 
+## Current navigation implementation (PR #25)
+
+The installed MVP now uses four persistent primary destinations:
+1. **Home:** vault overview, three compact counts, quick actions, recent documents, and a restrained test-build notice.
+2. **Documents:** the complete document list, attachment counts, encrypted file names, and an add-attachment action per document.
+3. **Family:** family members and the number of documents assigned to each person.
+4. **Settings:** biometric enrollment, local-storage status, backup/restore readiness notice, and lock action.
+
+Document creation is a focused dialog with title, optional document number, and optional owner selection. Family-member creation is a separate focused dialog. The dashboard is not a data-entry form.
+
+This is an MVP navigation structure, not the final complete product IA. Search, document categories, document detail/editing, reminders, scanner, backup/restore, archive management, and richer family-member details remain future work. The current glyph markers are temporary; replace them with one consistent bundled icon set before visual sign-off.
+
+## Dashboard hierarchy (implemented MVP)
+1. Compact SHWEN brand header with an explicit lock action.
+2. One calm brand panel describing the private vault.
+3. Three compact counts for documents, family members, and files.
+4. Two quick actions: add a document and add a family member.
+5. Up to four recent documents, linking to the complete document list.
+6. A low-emphasis status/safety note.
+
+The dashboard must not contain inline forms or a long unfiltered list.
+
 ## Information architecture
 1. Vault gate: brand, short reassurance, master-password field, one clear primary action, optional biometric action.
 2. Home: greeting and vault status; compact summary; next reminders; recent documents; quick add.
@@ -79,3 +101,64 @@ Dark mode should use deep green-charcoal surfaces and preserve contrast; it must
 3. Extract reusable components (buttons, fields, cards, section headers, document rows, empty states).
 4. Apply the system to people, document details, scanner, reminders and settings.
 5. Verify light/dark, RTL/LTR, compact screens and all existing security flows on a physical device.
+
+
+## تعاملات مشاهده مدرک — بازبینی با Open UI
+
+این تصمیم‌ها از بررسی راهنمای عامل و نمونه‌های واقعی Open UI گرفته شده‌اند:
+- **Zomato Image Preview Slider — reference 1934107458:** بازشدن تصویر از کارت/گالری به نمایشگر متمرکز، مخفی‌شدن عناصر مزاحم، پیمایش بین تصاویر و حفظ زمینه بازگشت.
+- **Bevel Personality Picker — reference 1641945550:** کارت افقی باید در مرکز و در حالت انتخاب‌شده پایدار بنشیند؛ حرکت کوتاه و لغوشده نباید انتخاب را تغییر دهد.
+- الگوی کلی Open UI: رفتار و وضعیت‌های ابتدا/حین تعامل/پایان را منتقل کنیم، نه ظاهر اپ مرجع را کپی کنیم.
+
+### قواعد قطعی برای مدارک
+1. کارت مدرک باید تصویر واقعی مدرک را به‌عنوان محتوای غالب نشان دهد؛ آیکون یا بندانگشتی تزئینی جای تصویر را نمی‌گیرد.
+2. تصویر کارت با نسبت اصلی و بدون بریدن نوشته‌ها نمایش داده شود (Fit، نه Crop). اندازه کارت باید برای تشخیص نوع مدرک کافی باشد.
+3. لمس کارت تصویری، نمایشگر تمام‌صفحه را باز کند؛ نمایشگر باید pinch-to-zoom، جابه‌جایی تصویر، دوبار لمس برای بزرگ‌نمایی/بازگشت و کنترل خروج واضح داشته باشد.
+4. چند تصویر متعلق به یک مدرک باید با شمارنده و کنترل‌های قبلی/بعدی قابل مرور باشند. صفحه فعلی همیشه مشخص باشد.
+5. نمایشگر باید از فایل رمزگذاری‌شده اصلی بخواند؛ تصویر بندانگشتی فقط برای فهرست است. فایل اصلی هیچ‌وقت با نسخه ویرایش‌شده جایگزین نشود.
+6. نمایشگر تمام‌صفحه پس‌زمینه تیره و کنترل‌های کم‌تعداد داشته باشد تا کنتراست و تمرکز روی متن مدرک حفظ شود.
+7. همه عملکردهای حرکتی باید مسیر جایگزین دکمه‌ای داشته باشند؛ بزرگ‌نمایی و مرور صفحه صرفاً به ژست وابسته نباشند.
+8. هنگام خروج یا جابه‌جایی صفحه، Bitmapهای موقت آزاد شوند و فایل رمزگشایی‌شده فقط در مسیر موقت مدیریت‌شده باقی بماند.
+
+### چک‌لیست آزمون تجربه کاربری
+- کارت بدون تصویر، با یک تصویر و با چند تصویر.
+- مدرک عمودی، افقی، اسکن کم‌کیفیت و عکس با نسبت نامتعارف.
+- pinch، pan، دوبار لمس، بازنشانی بزرگ‌نمایی، قبلی/بعدی و بستن.
+- متن‌های ریز مدرک در بزرگ‌نمایی واقعاً خوانا بمانند.
+- بازگشت از نمایشگر، کاربر را به همان جای قبلی فهرست برگرداند.
+- چرخش صفحه، قفل‌شدن گاوصندوق، خطای رمزگشایی و کمبود حافظه باعث نشت تصویر یا crash نشوند.
+- حالت تاریک/روشن، RTL، متن‌های طولانی و اندازه فونت بزرگ بررسی شوند.
+
+
+
+## کتابخانه مدارک — طراحی تجربه مرور و جست‌وجو
+
+### ساختار صفحه
+- نوار عنوان و زمینه عضو انتخاب‌شده در بالا؛ در نمای عضو، مسیر بازگشت به «همه مدارک» همیشه آشکار است.
+- جست‌وجوی ثابت و در دسترس در بالای فهرست، با فیلترهای ترکیبی در یک Bottom Sheet استاندارد Material 3.
+- در حالت بدون جست‌وجو: «نشان‌شده‌ها» به شکل کارت‌های افقی کوتاه، «اخیراً بازشده» و سپس «همه مدارک» به شکل ردیف‌های عمودی.
+- هر ردیف از بندانگشتی واقعی اولین تصویر، عنوان، مالک، نوع، تاریخ شمسی و تعداد فایل‌ها استفاده می‌کند. مدرک بدون تصویر، جایگزین خنثی و قابل تشخیص دارد.
+- لمس ردیف به صفحه جزئیات می‌رود؛ دکمه برگشت و Back سیستم هر دو به همان فهرست بازمی‌گردند. وضعیت جست‌وجو و فیلتر تا زمان خروج از تب حفظ می‌شود.
+
+### جست‌وجو و فیلتر
+- جست‌وجو در عنوان، شماره، صادرکننده، توضیحات، برچسب‌ها، نام/نسبت صاحب مدرک، نوع و دسته، فیلدهای سفارشی و نام/نوع فایل پیوست انجام می‌شود.
+- نرمال‌سازی فارسی/عربی: «ي/ی»، «ك/ک»، نیم‌فاصله و ارقام فارسی/عربی؛ هر واژه عبارت باید در متن قابل جست‌وجو وجود داشته باشد.
+- فیلترهای ترکیبی: صاحب مدرک، نوع، دسته، برچسب، نشان‌شده، دارای تصویر، دارای فایل و وضعیت انقضا.
+- انتخاب چند فیلتر هم‌زمان مجاز است؛ تعداد فیلترهای فعال کنار دکمه فیلتر نشان داده می‌شود و پاک‌کردن همه فیلترها یک‌مرحله‌ای است.
+- نشان‌شده و زمان آخرین مشاهده در SQLCipher ذخیره می‌شوند؛ ارتقای دیتابیس نسخه ۳ به ۴ بدون پاک‌کردن اطلاعات قبلی انجام می‌شود.
+
+### الگوهای مرجع Open UI
+- **Bear Pull Down to Search — 1841361384:** جست‌وجو باید بدون از دست‌دادن متن و فوکوس وارد حالت فعال شود. در SHWEN ورودی همیشه قابل مشاهده است تا جست‌وجو به ژست پنهان وابسته نباشد.
+- **Amie Search Sheet — 1262776232:** ورود/خروج از سطح جست‌وجو سریع است، فوکوس و صفحه‌کلید هماهنگ‌اند و بستن باید کاربر را به محل شروع برگرداند. در SHWEN این اصل در صفحه ثابت و Bottom Sheet فیلتر به‌کار می‌رود.
+- **Zomato Image Preview Slider — 1934107458:** تصویر بندانگشتی به پیش‌نمایش متمرکز و قابل پیمایش وصل می‌شود؛ وضعیت فعال و راه بازگشت واضح می‌ماند.
+- **Dropbox Dash Carousel — 3402375733:** کارت‌های افقی باید وضعیت انتخاب و توقف پایدار داشته باشند؛ این الگو فقط برای نشان‌شده‌ها استفاده می‌شود، نه برای فهرست اصلی که باید سریع اسکن شود.
+
+### معیار پذیرش
+- جست‌وجو با ارقام فارسی و عربی، حروف عربی/فارسی، نیم‌فاصله و عبارت چندواژه‌ای.
+- جست‌وجو در فیلدهای سفارشی و اطلاعات مالک/نوع/فایل.
+- ترکیب چند فیلتر و پاک‌کردن آن‌ها؛ نتایج خالی و متن‌های طولانی.
+- مدرک با صفر، یک و چند تصویر؛ تصاویر عمودی/افقی؛ فایل غیرتصویری.
+- نشان‌کردن/برداشتن نشان و باقی‌ماندن آن پس از قفل و بازکردن مجدد گاوصندوق.
+- آخرین مشاهده پس از بازکردن جزئیات و مرتب‌سازی درست بخش اخیرها.
+- بازگشت با دکمه داخل صفحه و دکمه Back اندروید؛ حفظ query و فیلترها.
+- صفحه‌کلید باز، فونت بزرگ، صفحه کوچک، RTL و تم روشن/تاریک.

@@ -24,9 +24,13 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,11 +72,66 @@ fun VaultGateScreen() {
     var busy by remember { mutableStateOf(false) }
     var biometricAvailable by remember { mutableStateOf(false) }
     var biometricEnrolled by remember { mutableStateOf(biometricStore.isEnrolled()) }
+    var autoBiometricAttempted by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         biometricAvailable = BiometricManager.from(context).canAuthenticate(
             BiometricManager.Authenticators.BIOMETRIC_STRONG
         ) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    LaunchedEffect(initialized, biometricEnrolled, biometricAvailable, session, activity) {
+        if (session != null) {
+            autoBiometricAttempted = false
+            return@LaunchedEffect
+        }
+        if (!initialized || !biometricEnrolled || !biometricAvailable || activity == null || autoBiometricAttempted) {
+            return@LaunchedEffect
+        }
+        autoBiometricAttempted = true
+        var unlockRequest: io.github.herotux.shwen.security.BiometricUnlockRequest? = null
+        try {
+            val request = biometricStore.prepareUnlock()
+            unlockRequest = request
+            val prompt = BiometricPrompt(
+                activity,
+                ContextCompat.getMainExecutor(context),
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        try {
+                            session = request.complete()
+                            error = null
+                        } catch (_: Exception) {
+                            biometricStore.clearEnrollment()
+                            biometricEnrolled = false
+                            error = "ورود زیست‌سنجی معتبر نبود؛ با رمز اصلی وارد شوید."
+                        }
+                    }
+
+                    override fun onAuthenticationError(code: Int, message: CharSequence) {
+                        unlockRequest?.close()
+                        error = "ورود با اثر انگشت انجام نشد؛ می‌توانید رمز اصلی را وارد کنید."
+                    }
+                }
+            )
+            prompt.authenticate(
+                BiometricPrompt.PromptInfo.Builder()
+                    .setTitle("بازکردن گاوصندوق")
+                    .setSubtitle("برای ورود، اثر انگشت خود را تأیید کنید")
+                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                    .setNegativeButtonText("استفاده از رمز اصلی")
+                    .build(),
+                BiometricPrompt.CryptoObject(request.cipher)
+            )
+        } catch (_: BiometricEnrollmentInvalidatedException) {
+            unlockRequest?.close()
+            biometricStore.clearEnrollment()
+            biometricEnrolled = false
+            error = "اطلاعات زیست‌سنجی دستگاه تغییر کرده است؛ با رمز اصلی وارد شوید."
+        } catch (_: Exception) {
+            unlockRequest?.close()
+            error = "ورود با اثر انگشت در دسترس نیست؛ با رمز اصلی وارد شوید."
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -89,18 +148,25 @@ fun VaultGateScreen() {
     // The gate scrolls while locked. Once unlocked, VaultHomeScreen owns the
     // scrolling container; keeping this parent scrollable would nest two
     // vertical scrollables and measure the inner one with infinite height.
+    CompositionLocalProvider(LocalContentColor provides if (session == null) Color.White else MaterialTheme.colorScheme.onBackground) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .then(if (session == null) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center
+            .background(MaterialTheme.colorScheme.background)
+            .then(
+                if (session == null) {
+                    Modifier.verticalScroll(rememberScrollState()).padding(24.dp)
+                } else {
+                    Modifier
+                }
+            ),
+        verticalArrangement = if (session == null) Arrangement.Center else Arrangement.Top
     ) {
         if (session == null && (initialized || welcomeCompleted)) {
             Text(
                 text = "SHWEN",
                 style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.primary
+                color = Color.White
             )
             Spacer(Modifier.height(8.dp))
             Text("جای امن چیزهای مهم", style = MaterialTheme.typography.titleMedium)
@@ -134,7 +200,8 @@ fun VaultGateScreen() {
                 label = { Text("رمز اصلی") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = Color.White, unfocusedLabelColor = Color.LightGray, focusedBorderColor = Color.White, unfocusedBorderColor = Color.LightGray, cursorColor = Color.White)
             )
             if (!initialized) {
                 Spacer(Modifier.height(12.dp))
@@ -145,7 +212,8 @@ fun VaultGateScreen() {
                     label = { Text("تکرار رمز اصلی") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = Color.White, unfocusedLabelColor = Color.LightGray, focusedBorderColor = Color.White, unfocusedBorderColor = Color.LightGray, cursorColor = Color.White)
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
@@ -251,9 +319,10 @@ fun VaultGateScreen() {
                 "شوون آفلاین است. رمز اصلی را فراموش نکنید؛ ورود زیست‌سنجی جایگزین رمز بازیابی نیست.",
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Start,
-                color = MaterialTheme.colorScheme.secondary
+                color = Color.LightGray
             )
         }
+    }
     }
 }
 
