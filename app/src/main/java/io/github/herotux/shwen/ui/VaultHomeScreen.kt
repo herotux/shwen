@@ -1598,7 +1598,7 @@ private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents
 }
 
 @Composable
-private fun PersonProfileAvatar(
+fun PersonProfileAvatar(
     person: PersonEntity,
     session: VaultSession,
     attachmentStore: EncryptedAttachmentStore,
