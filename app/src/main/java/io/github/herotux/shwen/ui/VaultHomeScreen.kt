@@ -1,6 +1,10 @@
 package io.github.herotux.shwen.ui
 
 import android.net.Uri
+import android.content.ClipboardManager
+import android.content.ClipData
+import android.content.Intent
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -92,9 +96,10 @@ private data class PendingImageEdit(
 )
 
 private enum class VaultTab(val title: String, val symbol: String) {
-    HOME("خانه", "⌂"), DOCUMENTS("مدارک", "▤"), FAMILY("خانواده", "♧"), SETTINGS("تنظیمات", "⚙")
+    HOME("خانه", "⌂"), DOCUMENTS("مدارک", "▤"), FAMILY("اشخاص", "♧"), SETTINGS("تنظیمات", "⚙")
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     val context = LocalContext.current
@@ -702,11 +707,11 @@ private fun DashboardPage(
                         Text("گاوصندوق خصوصی شما", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.labelLarge)
                     }
                     Text("جای امن چیزهای مهم.", color = Color.White, style = MaterialTheme.typography.headlineMedium)
-                    Text("مدارک و فایل‌های خانواده، رمزگذاری‌شده و روی همین دستگاه.", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
+                    Text("مدارک و فایل‌های اشخاص، رمزگذاری‌شده و روی همین دستگاه.", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${documents.size} مدرک", color = Color.White, style = MaterialTheme.typography.labelMedium)
                         Text("•", color = Color(0xFFB69A6B))
-                        Text("${people.size} عضو خانواده", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                        Text("${people.size} شخص", color = Color.White, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -714,7 +719,7 @@ private fun DashboardPage(
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 SummaryCard("مدرک", documents.size.toString(), Modifier.weight(1f), onDocuments)
-                SummaryCard("خانواده", people.size.toString(), Modifier.weight(1f), onFamily)
+                SummaryCard("اشخاص", people.size.toString(), Modifier.weight(1f), onFamily)
                 SummaryCard("فایل", files.size.toString(), Modifier.weight(1f), onDocuments)
             }
         }
@@ -722,7 +727,7 @@ private fun DashboardPage(
             SectionHeading("دسترسی سریع", "کارهای پرکاربرد")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 QuickAction("＋", "ثبت مدرک", Modifier.weight(1f), onAddDocument)
-                QuickAction("♧", "افزودن عضو", Modifier.weight(1f), onAddPerson)
+                QuickAction("♧", "افزودن شخص", Modifier.weight(1f), onAddPerson)
             }
         }
         item {
@@ -941,10 +946,36 @@ private fun DocumentsPage(
                             if (selectedDocument.issuedOnEpochDay != null) Text("تاریخ صدور: ${ShwenPersianDate.formatEpochDay(selectedDocument.issuedOnEpochDay)}", style = MaterialTheme.typography.bodySmall)
                             if (selectedDocument.expiresOnEpochDay != null) Text("تاریخ انقضا: ${ShwenPersianDate.formatEpochDay(selectedDocument.expiresOnEpochDay)}", style = MaterialTheme.typography.bodySmall)
                             DocumentTagRow(selectedDocument)
-                            documentFields[selectedDocument.id].orEmpty().forEach { field ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(field.displayLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(field.value, style = MaterialTheme.typography.bodySmall)
+                            val visibleFields = documentFields[selectedDocument.id].orEmpty().sortedBy { it.sortOrder }
+                            if (visibleFields.isNotEmpty()) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("اطلاعات اختصاصی", style = MaterialTheme.typography.titleMedium)
+                                        Text("${visibleFields.size} فیلد ثبت‌شده", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    TextButton(onClick = {
+                                        val all = visibleFields.joinToString("\n") { "${it.displayLabel.ifBlank { it.fieldKey }}: ${it.value}" }
+                                        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("فیلدهای مدرک", all))
+                                        status = "همه فیلدها کپی شدند."
+                                    }) { Text("کپی همه") }
+                                    TextButton(onClick = {
+                                        val all = visibleFields.joinToString("\n") { "${it.displayLabel.ifBlank { it.fieldKey }}: ${it.value}" }
+                                        val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, all) }
+                                        context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری فیلدهای مدرک"))
+                                    }) { Text("اشتراک") }
+                                }
+                                visibleFields.forEach { field ->
+                                    Card(Modifier.fillMaxWidth().clickable {
+                                        val value = "${field.displayLabel.ifBlank { field.fieldKey }}: ${field.value}"
+                                        val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, value) }
+                                        context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری فیلد"))
+                                    }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large) {
+                                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(field.displayLabel.ifBlank { field.fieldKey }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(field.value, style = MaterialTheme.typography.bodyLarge)
+                                        }
+                                    }
                                 }
                             }
                             if (!selectedDocument.notes.isNullOrBlank()) Text(selectedDocument.notes, style = MaterialTheme.typography.bodySmall)
@@ -1475,10 +1506,10 @@ private fun documentCategoryLabel(key: String): String = when (key.lowercase()) 
 @Composable
 private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, onAdd: () -> Unit, onSelectPerson: (PersonEntity) -> Unit) {
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        PageHeader("خانواده", "افرادی که مدارکشان در این گاوصندوق نگهداری می‌شود")
+        PageHeader("اشخاص", "افرادی که مدارکشان در این گاوصندوق نگهداری می‌شود")
         if (people.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                EmptyState("هنوز عضوی اضافه نشده", "می‌توانی اعضای خانواده را معرفی کنی و مدارکشان را به نام خودشان ثبت کنی.", "افزودن عضو خانواده", onAdd)
+                EmptyState("هنوز شخصی اضافه نشده", "افراد را معرفی کن و مدارکشان را به نام خودشان ثبت کن.", "افزودن شخص", onAdd)
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -1750,6 +1781,7 @@ private fun EditDocumentDialog(
 }
 
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddCustomFieldBottomSheet(documentId: String, existingFields: List<DocumentFieldEntity>, onDismiss: () -> Unit, onSave: (DocumentFieldEntity) -> Unit) {
     var key by remember { mutableStateOf("") }
@@ -1822,9 +1854,9 @@ private fun AddPersonDialog(enabled: Boolean, onDismiss: () -> Unit, onSave: (St
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("افزودن عضو خانواده") },
+        title = { Text("افزودن شخص") },
         text = { OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام و نام خانوادگی") }, singleLine = true) },
-        confirmButton = { Button(enabled = enabled && name.isNotBlank(), onClick = { onSave(name.trim()) }) { ActionButtonText("ثبت عضو") } },
+        confirmButton = { Button(enabled = enabled && name.isNotBlank(), onClick = { onSave(name.trim()) }) { ActionButtonText("ثبت شخص") } },
         dismissButton = { TextButton(onClick = onDismiss) { ActionButtonText("انصراف") } }
     )
 }
