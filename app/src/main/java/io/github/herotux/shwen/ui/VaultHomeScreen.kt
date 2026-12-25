@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -927,6 +928,227 @@ private fun DocumentsPage(
             onDismiss = { showFilterSheet = false }
         )
     }
+}
+
+private enum class DocumentExpiryFilter { ALL, EXPIRED, EXPIRING_SOON, VALID }
+
+private data class DocumentLibraryFilters(
+    val ownerId: String? = null,
+    val typeId: String? = null,
+    val categoryKey: String? = null,
+    val favoritesOnly: Boolean = false,
+    val imagesOnly: Boolean = false,
+    val withFilesOnly: Boolean = false,
+    val expiry: DocumentExpiryFilter = DocumentExpiryFilter.ALL,
+    val tagQuery: String = ""
+) {
+    fun activeCount(): Int = listOf(
+        ownerId != null, typeId != null, categoryKey != null, favoritesOnly,
+        imagesOnly, withFilesOnly, expiry != DocumentExpiryFilter.ALL, tagQuery.isNotBlank()
+    ).count { it }
+}
+
+private fun normalizeDocumentSearchText(value: String): String = value
+    .lowercase()
+    .replace('ي', 'ی')
+    .replace('ك', 'ک')
+    .replace('‌', ' ')
+    .map { ch ->
+        when (ch) {
+            in '۰'..'۹' -> ('0'.code + ch.code - '۰'.code).toChar()
+            in '٠'..'٩' -> ('0'.code + ch.code - '٠'.code).toChar()
+            else -> ch
+        }
+    }.joinToString("")
+    .replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
+    .replace(Regex("\\s+"), " ")
+    .trim()
+
+@Composable
+private fun LibrarySectionHeader(title: String, subtitle: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun DocumentLibraryRow(
+    document: DocumentEntity,
+    attachments: List<DocumentFileEntity>,
+    ownerName: String?,
+    typeName: String?,
+    session: VaultSession,
+    attachmentStore: EncryptedAttachmentStore,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit
+) {
+    val cover = attachments.firstOrNull { it.mimeType.startsWith("image/") }
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = MaterialTheme.shapes.large,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (cover != null) {
+                AttachmentImageThumbnail(cover, session, attachmentStore, width = 72.dp, height = 88.dp)
+            } else {
+                Box(
+                    Modifier.size(72.dp, 88.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("▤", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(document.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull(ownerName, typeName).joinToString(" · ").ifBlank { "مدرک شخصی" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    document.expiresOnEpochDay?.let { "انقضا: ${ShwenPersianDate.formatEpochDay(it)}" }
+                        ?: document.issuedOnEpochDay?.let { "صدور: ${ShwenPersianDate.formatEpochDay(it)}" }
+                        ?: "بدون تاریخ ثبت‌شده",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${attachments.size} فایل", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    if (decodeDocumentTags(document.tagsText).isNotEmpty()) {
+                        Text("· ${decodeDocumentTags(document.tagsText).take(2).joinToString("، ")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+            }
+            IconButton(onClick = onToggleFavorite) {
+                Text(if (document.isFavorite) "★" else "☆", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteDocumentTile(
+    document: DocumentEntity,
+    cover: DocumentFileEntity?,
+    session: VaultSession,
+    attachmentStore: EncryptedAttachmentStore,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit
+) {
+    Card(
+        modifier = Modifier.width(248.dp).clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (cover != null) AttachmentImageThumbnail(cover, session, attachmentStore, width = 68.dp, height = 78.dp)
+            else Box(Modifier.size(68.dp, 78.dp).background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
+                Text("▤", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineMedium)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(document.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("مدرک نشان‌شده", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                TextButton(onClick = onToggleFavorite, contentPadding = PaddingValues(0.dp)) { Text("برداشتن نشان") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DocumentFilterSheet(
+    filters: DocumentLibraryFilters,
+    people: List<PersonEntity>,
+    types: List<DocumentTypeEntity>,
+    onChange: (DocumentLibraryFilters) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val categories = remember(types) { types.map { it.categoryKey }.distinct().sorted() }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 680.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("فیلتر مدارک", style = MaterialTheme.typography.titleLarge)
+                    Text("ترکیب چند فیلتر برای رسیدن به مدرک موردنظر", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = onClear) { Text("حذف فیلترها") }
+            }
+            Text("صاحب مدرک", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = filters.ownerId == null, onClick = { onChange(filters.copy(ownerId = null)) }, label = { Text("همه") })
+                people.forEach { person ->
+                    FilterChip(selected = filters.ownerId == person.id, onClick = { onChange(filters.copy(ownerId = if (filters.ownerId == person.id) null else person.id)) }, label = { Text(person.displayName) })
+                }
+            }
+            Text("نوع مدرک", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = filters.typeId == null, onClick = { onChange(filters.copy(typeId = null)) }, label = { Text("همه نوع‌ها") })
+                types.forEach { type ->
+                    FilterChip(selected = filters.typeId == type.id, onClick = { onChange(filters.copy(typeId = if (filters.typeId == type.id) null else type.id)) }, label = { Text(type.displayName) })
+                }
+            }
+            Text("دسته‌بندی", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = filters.categoryKey == null, onClick = { onChange(filters.copy(categoryKey = null)) }, label = { Text("همه دسته‌ها") })
+                categories.forEach { category ->
+                    FilterChip(selected = filters.categoryKey == category, onClick = { onChange(filters.copy(categoryKey = if (filters.categoryKey == category) null else category)) }, label = { Text(documentCategoryLabel(category)) })
+                }
+            }
+            Text("وضعیت تاریخ انقضا", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    DocumentExpiryFilter.ALL to "همه",
+                    DocumentExpiryFilter.EXPIRED to "منقضی‌شده",
+                    DocumentExpiryFilter.EXPIRING_SOON to "انقضای نزدیک",
+                    DocumentExpiryFilter.VALID to "معتبر"
+                ).forEach { (value, label) ->
+                    FilterChip(selected = filters.expiry == value, onClick = { onChange(filters.copy(expiry = value)) }, label = { Text(label) })
+                }
+            }
+            OutlinedTextField(
+                value = filters.tagQuery,
+                onValueChange = { onChange(filters.copy(tagQuery = it)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("برچسب مدرک") },
+                placeholder = { Text("مثلاً هویتی یا شخصی") }
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = filters.favoritesOnly, onClick = { onChange(filters.copy(favoritesOnly = !filters.favoritesOnly)) }, label = { Text("فقط نشان‌شده‌ها") })
+                FilterChip(selected = filters.imagesOnly, onClick = { onChange(filters.copy(imagesOnly = !filters.imagesOnly)) }, label = { Text("دارای تصویر") })
+                FilterChip(selected = filters.withFilesOnly, onClick = { onChange(filters.copy(withFilesOnly = !filters.withFilesOnly)) }, label = { Text("دارای فایل") })
+            }
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) { Text("نمایش نتایج") }
+        }
+    }
+}
+
+private fun documentCategoryLabel(key: String): String = when (key.lowercase()) {
+    "general" -> "عمومی"
+    "identity" -> "هویتی"
+    "financial" -> "مالی"
+    "education" -> "تحصیلی"
+    "medical" -> "پزشکی"
+    "property" -> "املاک"
+    "travel" -> "سفر"
+    else -> key.replaceFirstChar { it.uppercase() }
 }
 
 @Composable
