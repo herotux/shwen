@@ -46,11 +46,33 @@ object BankCardRules {
     fun detect(cardNumber: String, iban: String? = null): BankIdentity {
         val digits = normalizeDigits(cardNumber).filter(Char::isDigit)
         banks.firstOrNull { digits.startsWith(it.code) }?.let { return it }
-        val ibanDigits = normalizeDigits(iban.orEmpty())
-        if (ibanDigits.startsWith("IR")) return when (digits.take(6)) {
-            else -> BankIdentity("unknown", "بانک شناسایی‌نشده", 0xFF52616B)
+
+        val normalizedIban = normalizeIban(iban.orEmpty())
+        val ibanBankCode = normalizedIban.takeIf { it.startsWith("IR") && it.length == 26 }
+            ?.substring(4, 7)
+        val ibanBank = when (ibanBankCode) {
+            "017" -> banks.first { it.code == "603799" }
+            "018" -> banks.first { it.code == "627353" }
+            "012" -> banks.first { it.code == "610433" }
+            "013" -> banks.first { it.code == "589463" }
+            "015" -> banks.first { it.code == "589210" }
+            "016" -> banks.first { it.code == "603770" }
+            "019" -> banks.first { it.code == "603769" }
+            "021" -> banks.first { it.code == "627760" }
+            "022" -> banks.first { it.code == "502908" }
+            "054" -> banks.first { it.code == "622106" }
+            "055" -> banks.first { it.code == "627412" }
+            "056" -> banks.first { it.code == "621986" }
+            "057" -> banks.first { it.code == "502229" }
+            "058" -> banks.first { it.code == "639607" }
+            "059" -> banks.first { it.code == "639346" }
+            "061" -> banks.first { it.code == "502806" }
+            "062" -> banks.first { it.code == "636214" }
+            "066" -> banks.first { it.code == "502938" }
+            "069" -> banks.first { it.code == "505785" }
+            else -> null
         }
-        return BankIdentity("unknown", "بانک شناسایی‌نشده", 0xFF52616B)
+        return ibanBank ?: BankIdentity("unknown", "بانک شناسایی‌نشده", 0xFF52616B)
     }
 
     fun isValidCardNumber(value: String): Boolean {
