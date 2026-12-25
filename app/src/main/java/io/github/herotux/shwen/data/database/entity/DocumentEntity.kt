@@ -53,5 +53,6 @@ data class DocumentEntity(
     val tagsText: String = "[]",
     @ColumnInfo(defaultValue = "0")
     val isFavorite: Boolean = false,
-    val lastViewedAtEpochMillis: Long? = null
+    val lastViewedAtEpochMillis: Long? = null,
+    val coverFileId: String? = null
 )
