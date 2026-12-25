@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.kapt)
+    alias(libs.plugins.androidx.room)
 }
 
 android {
@@ -50,9 +51,9 @@ android {
 }
 
 
-kapt {
-    arguments {
-        arg("room.schemaLocation", "$projectDir/schemas")
+android {
+    room {
+        schemaDirectory("$projectDir/schemas")
     }
 }
 
