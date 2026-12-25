@@ -426,6 +426,20 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 selectedDocumentId = selectedDocumentId, onOpenImage = { viewerFileId = it },
                 onAddContent = { addingContentDocumentId = it },
                 onFieldActions = { selectedFieldForActions = it },
+                onCopyAllFields = { fields ->
+                    val all = fields.sortedBy { it.sortOrder }.joinToString("\n") { "${it.displayLabel.ifBlank { it.fieldKey }}: ${it.value}" }
+                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                        .setPrimaryClip(ClipData.newPlainText("فیلدهای مدرک", all))
+                    status = "همه فیلدها کپی شدند."
+                },
+                onShareAllFields = { fields ->
+                    val all = fields.sortedBy { it.sortOrder }.joinToString("\n") { "${it.displayLabel.ifBlank { it.fieldKey }}: ${it.value}" }
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, all)
+                    }
+                    context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری فیلدهای مدرک"))
+                },
                 personName = people.firstOrNull { it.id == selectedPersonId }?.displayName,
                 onClearPerson = { selectedPersonId = null },
                 onSelectDocument = { doc -> selectedDocumentId = doc.id; markDocumentViewed(doc) },
@@ -834,6 +848,8 @@ private fun DocumentsPage(
     onAttach: (String) -> Unit, selectedDocumentId: String?, onOpenImage: (String) -> Unit,
     onAddContent: (String) -> Unit,
     onFieldActions: (DocumentFieldEntity) -> Unit,
+    onCopyAllFields: (List<DocumentFieldEntity>) -> Unit,
+    onShareAllFields: (List<DocumentFieldEntity>) -> Unit,
     personName: String?, onClearPerson: () -> Unit,
     onSelectDocument: (DocumentEntity) -> Unit, onBackToList: () -> Unit,
     onToggleFavorite: (DocumentEntity) -> Unit,
@@ -1014,16 +1030,8 @@ private fun DocumentsPage(
                                         Text("اطلاعات اختصاصی", style = MaterialTheme.typography.titleMedium)
                                         Text("${visibleFields.size} فیلد ثبت‌شده", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    TextButton(onClick = {
-                                        val all = visibleFields.joinToString("\n") { "${it.displayLabel.ifBlank { it.fieldKey }}: ${it.value}" }
-                                        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("فیلدهای مدرک", all))
-                                        status = "همه فیلدها کپی شدند."
-                                    }) { Text("کپی همه") }
-                                    TextButton(onClick = {
-                                        val all = visibleFields.joinToString("\n") { "${it.displayLabel.ifBlank { it.fieldKey }}: ${it.value}" }
-                                        val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, all) }
-                                        context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری فیلدهای مدرک"))
-                                    }) { Text("اشتراک") }
+                                    TextButton(onClick = { onCopyAllFields(visibleFields) }) { Text("کپی همه") }
+                                    TextButton(onClick = { onShareAllFields(visibleFields) }) { Text("اشتراک") }
                                 }
                                 visibleFields.forEach { field ->
                                     Card(Modifier.fillMaxWidth().clickable { onFieldActions(field) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large) {
