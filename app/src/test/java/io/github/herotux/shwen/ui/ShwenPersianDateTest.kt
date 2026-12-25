@@ -28,6 +28,6 @@ class ShwenPersianDateTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsNonexistentJalaliDay() {
-        ShwenPersianDate.parseToEpochDay("۱۴۰۳/۱۲/۳۰")
+        ShwenPersianDate.parseToEpochDay("۱۴۰۲/۱۲/۳۰")
     }
 }
