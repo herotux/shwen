@@ -368,7 +368,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     }
 
     if (showDocumentDialog) {
-        AddDocumentDialog(people, database != null, { showDocumentDialog = false }) { title, number, ownerId, tags, issuedDay, expiresDay ->
+        AddDocumentDialog(people, database != null, { showDocumentDialog = false }, initialOwnerId = selectedPersonId) { title, number, ownerId, tags, issuedDay, expiresDay ->
             val db = database
             if (db != null) scope.launch {
                 try {
@@ -726,14 +726,14 @@ private fun SettingsPage(modifier: Modifier, status: String, biometricAvailable:
 }
 
 @Composable
-private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDismiss: () -> Unit, onSave: (String, String?, String?, List<String>, Long?, Long?) -> Unit) {
+private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDismiss: () -> Unit, initialOwnerId: String? = null, onSave: (String, String?, String?, List<String>, Long?, Long?) -> Unit) {
     var title by remember { mutableStateOf("") }
     var number by remember { mutableStateOf("") }
     var tagsInput by remember { mutableStateOf("") }
     var issued by remember { mutableStateOf("") }
     var expires by remember { mutableStateOf("") }
     var dateError by remember { mutableStateOf<String?>(null) }
-    var ownerId by remember { mutableStateOf<String?>(null) }
+    var ownerId by remember { mutableStateOf(initialOwnerId) }
     var menu by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
