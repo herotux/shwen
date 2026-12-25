@@ -499,6 +499,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     }
     addingCustomFieldDocumentId?.let { documentId ->
         AddCustomFieldBottomSheet(
+            documentId = documentId,
             existingFields = documentFields[documentId].orEmpty(),
             onDismiss = { addingCustomFieldDocumentId = null },
             onSave = { field ->
@@ -1748,7 +1749,7 @@ private fun EditDocumentDialog(
 
 
 @Composable
-private fun AddCustomFieldBottomSheet(existingFields: List<DocumentFieldEntity>, onDismiss: () -> Unit, onSave: (DocumentFieldEntity) -> Unit) {
+private fun AddCustomFieldBottomSheet(documentId: String, existingFields: List<DocumentFieldEntity>, onDismiss: () -> Unit, onSave: (DocumentFieldEntity) -> Unit) {
     var key by remember { mutableStateOf("") }
     var value by remember { mutableStateOf("") }
     var type by remember { mutableStateOf(CustomFieldType.TEXT) }
@@ -1783,7 +1784,7 @@ private fun AddCustomFieldBottomSheet(existingFields: List<DocumentFieldEntity>,
                     val normalizedKey = normalizeDocumentSearchText(key.trim())
                     require(existingFields.none { normalizeDocumentSearchText(it.fieldKey) == normalizedKey }) { "این عنوان قبلاً برای مدرک ثبت شده است." }
                     if (type == CustomFieldType.DATE) require(ShwenPersianDate.parseToEpochDay(value) != null) { "تاریخ شمسی معتبر انتخاب کن." }
-                    onSave(DocumentFieldEntity(UUID.randomUUID().toString(), existingFields.firstOrNull()?.documentId.orEmpty(), key.trim(), key.trim(), value.trim(), existingFields.size, type.code))
+                    onSave(DocumentFieldEntity(UUID.randomUUID().toString(), documentId, key.trim(), key.trim(), value.trim(), existingFields.size, type.code))
                 } catch (failure: Exception) { error = failure.message ?: "اطلاعات فیلد معتبر نیست." }
             }, modifier = Modifier.fillMaxWidth()) { Text("افزودن فیلد") }
         }
