@@ -816,7 +816,7 @@ private fun DocumentsPage(
                 val searchableFile = normalizeDocumentSearchText(
                     listOf(file.displayName, file.mimeType, file.imageNote, file.imageTagsText).filterNotNull().joinToString(" ")
                 )
-                file.documentId in allowedIds && searchTokens.all(searchableFile::contains)
+                file.documentId in allowedIds && searchTokens.all { token -> searchableFile.contains(token) }
             }
         }
     }
@@ -1215,6 +1215,8 @@ private fun SearchHighlightText(
     maxLines: Int = Int.MAX_VALUE
 ) {
     val normalized = normalizeDocumentSearchText(value)
+    val highlightBackground = MaterialTheme.colorScheme.tertiaryContainer
+    val highlightForeground = MaterialTheme.colorScheme.onTertiaryContainer
     val highlighted = androidx.compose.ui.text.buildAnnotatedString {
         append(value)
         tokens.forEach { token ->
@@ -1226,8 +1228,8 @@ private fun SearchHighlightText(
                     val end = (index + token.length).coerceAtMost(value.length)
                     if (index < value.length && end > index) addStyle(
                         androidx.compose.ui.text.SpanStyle(
-                            background = MaterialTheme.colorScheme.tertiaryContainer,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            background = highlightBackground,
+                            color = highlightForeground,
                             fontWeight = FontWeight.Bold
                         ), index, end
                     )
