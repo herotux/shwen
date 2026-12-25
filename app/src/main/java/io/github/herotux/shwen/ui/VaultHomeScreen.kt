@@ -1677,6 +1677,8 @@ private fun EditDocumentDialog(
                                     }
                                 }
                             }
+                        } else if (field.type == CustomFieldType.DATE) {
+                            ShwenJalaliDateField("مقدار تاریخ", field.value, { customFields[index] = customFields[index].copy(value = it) })
                         } else {
                             val keyboardType = when (field.type) {
                                 CustomFieldType.NUMBER, CustomFieldType.AMOUNT, CustomFieldType.PHONE, CustomFieldType.NATIONAL_ID -> androidx.compose.ui.text.input.KeyboardType.Number
