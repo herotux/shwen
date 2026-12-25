@@ -1,5 +1,6 @@
 package io.github.herotux.shwen.data.database.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -23,8 +24,8 @@ data class PersonEntity(
     val updatedAtEpochMillis: Long,
     val archivedAtEpochMillis: Long? = null,
     val profileImageEncryptedId: String? = null,
-    val firstName: String = "",
-    val lastName: String = "",
+    @ColumnInfo(defaultValue = "''") val firstName: String = "",
+    @ColumnInfo(defaultValue = "''") val lastName: String = "",
     val nationalId: String? = null,
     val birthCertificateNumber: String? = null,
     val birthDateEpochDay: Long? = null
