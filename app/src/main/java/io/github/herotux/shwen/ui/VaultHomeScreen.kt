@@ -2252,7 +2252,7 @@ private fun AddDocumentDialog(people: List<PersonEntity>, customCategories: List
                         options = listOf(SearchableSelectionOption("", "بدون تعیین صاحب مدرک")) +
                             people.map { SearchableSelectionOption(it.id, it.displayName) },
                         selectedValue = ownerId.orEmpty(),
-                        onSelect = { ownerId = it.ifBlank { null }; menu = false },
+                        onSelect = { ownerId = if (it.isBlank()) null else it; menu = false },
                         onDismiss = { menu = false },
                         allowCustomValue = true,
                         customValueHint = "نام شخص جدید",
