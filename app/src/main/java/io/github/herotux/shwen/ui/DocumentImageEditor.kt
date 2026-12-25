@@ -23,7 +23,6 @@ import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.opencv.core.Point
 import kotlin.math.hypot
 import kotlin.math.max
 
@@ -44,34 +43,11 @@ fun DocumentImageEditor(
     var processing by remember { mutableStateOf(false) }
     var processingError by remember { mutableStateOf<String?>(null) }
 
-    // OpenCV is deliberately initialized and used here (not just packaged as a dependency).
-    // Detection runs on a bounded copy to avoid allocating full-resolution native Mats.
+    // Automatic edge detection is omitted in the lightweight build.
+    // The four crop handles remain fully adjustable by the user.
     LaunchedEffect(bitmap) {
-        val detected = withContext(Dispatchers.Default) {
-            try {
-                val longest = max(bitmap.width, bitmap.height)
-                val factor = if (longest > 1600) 1600f / longest else 1f
-                val sample = if (factor < 1f) Bitmap.createScaledBitmap(
-                    bitmap,
-                    (bitmap.width * factor).toInt().coerceAtLeast(1),
-                    (bitmap.height * factor).toInt().coerceAtLeast(1),
-                    true
-                ) else bitmap
-                val points = CardImageProcessor.detectCorners(sample)
-                if (points == null) null else points.map {
-                    Point(it.x / factor, it.y / factor)
-                }
-            } catch (_: Throwable) {
-                null
-            }
-        }
-        if (detected != null && CardImageProcessor.isValidQuadrilateral(detected, bitmap.width, bitmap.height)) {
-            corners = detected
-            autoStatus = "لبه‌های مدرک شناسایی شد؛ در صورت نیاز گوشه‌ها را جابه‌جا کن."
-        } else {
-            corners = CardImageProcessor.fullFrame(bitmap)
-            autoStatus = "لبه مشخصی پیدا نشد؛ محدوده برش را دستی تنظیم کن."
-        }
+        corners = CardImageProcessor.fullFrame(bitmap)
+        autoStatus = "کادر اولیه روی کل تصویر قرار گرفته؛ گوشه‌ها را دستی دور مدرک تنظیم کن."
     }
 
     // Re-render after every edit with a short debounce, so rotation and adjustments
