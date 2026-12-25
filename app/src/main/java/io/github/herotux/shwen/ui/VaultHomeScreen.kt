@@ -798,6 +798,22 @@ private fun DocumentsPage(
         }
     }
     val isSearchingOrFiltering = normalizedQuery.isNotBlank() || activeFiltersCount > 0
+    val matchingCustomFields = remember(matchingDocuments, documentFields, normalizedQuery) {
+        if (normalizedQuery.isBlank()) emptyList()
+        else {
+            val tokens = normalizedQuery.split(Regex("\\s+")).filter(String::isNotBlank)
+            matchingDocuments.flatMap { document ->
+                documentFields[document.id].orEmpty()
+                    .filter { field ->
+                        val fieldText = normalizeDocumentSearchText(
+                            listOf(field.fieldKey, field.displayLabel, field.value).joinToString(" ")
+                        )
+                        tokens.all { token -> fieldText.contains(token) }
+                    }
+                    .map { field -> document to field }
+            }
+        }
+    }
     val sortedMatchingDocuments = remember(matchingDocuments, sortBy) {
         when (sortBy) {
             DocumentSort.RECENTLY_UPDATED -> matchingDocuments.sortedByDescending { it.updatedAtEpochMillis }
@@ -984,6 +1000,44 @@ private fun DocumentsPage(
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
+                    if (matchingCustomFields.isNotEmpty()) {
+                        item {
+                            LibrarySectionHeader("فیلدهای سفارشی", "${matchingCustomFields.size} فیلد منطبق با جست‌وجو")
+                        }
+                        items(
+                            matchingCustomFields,
+                            key = { (document, field) -> "${document.id}:${field.id}" }
+                        ) { (document, field) ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable { onSelectDocument(document) },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f))
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            field.displayLabel.ifBlank { field.fieldKey },
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text("فیلد سفارشی", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(field.value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(document.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        item { HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant) }
+                    }
+                    item {
+                        LibrarySectionHeader("مدارک مرتبط", "${sortedMatchingDocuments.size} مدرک منطبق با جست‌وجو و فیلترها")
+                    }
                     items(sortedMatchingDocuments, key = { it.id }) { document ->
                         DocumentLibraryRow(
                             document, filesByDocument[document.id].orEmpty(),
