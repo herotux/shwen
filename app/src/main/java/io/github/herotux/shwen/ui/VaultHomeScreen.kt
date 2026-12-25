@@ -30,6 +30,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.CardMembership
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.FamilyRestroom
+import androidx.compose.material.icons.outlined.Flight
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MedicalServices
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Work
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.*
@@ -88,40 +104,98 @@ private data class CustomFieldDraft(
     val type: CustomFieldType = CustomFieldType.TEXT
 )
 
-private data class DocumentCategoryOption(val key: String, val label: String, val symbol: String)
+private data class DocumentCategoryOption(val key: String, val label: String, val icon: ImageVector, val color: Color)
 
 private val DOCUMENT_CATEGORIES = listOf(
-    DocumentCategoryOption("identity", "هویتی", "▣"),
-    DocumentCategoryOption("financial", "مالی", "◈"),
-    DocumentCategoryOption("vehicle", "خودرو", "◇"),
-    DocumentCategoryOption("insurance", "بیمه", "✚"),
-    DocumentCategoryOption("education", "تحصیلی", "⌑"),
-    DocumentCategoryOption("medical", "پزشکی", "✚"),
-    DocumentCategoryOption("property", "املاک", "⌂"),
-    DocumentCategoryOption("employment", "شغلی", "▤"),
-    DocumentCategoryOption("travel", "سفر", "⌁"),
-    DocumentCategoryOption("family", "خانوادگی", "♧"),
-    DocumentCategoryOption("legal", "حقوقی", "§"),
-    DocumentCategoryOption("bills", "قبوض و خدمات", "▥"),
-    DocumentCategoryOption("membership", "عضویت و اشتراک", "◎"),
-    DocumentCategoryOption("general", "عمومی و سایر", "＋")
+    DocumentCategoryOption("identity", "هویتی", Icons.Outlined.Badge, Color(0xFF2563EB)),
+    DocumentCategoryOption("financial", "مالی", Icons.Outlined.AccountBalance, Color(0xFF0F766E)),
+    DocumentCategoryOption("vehicle", "خودرو", Icons.Outlined.DirectionsCar, Color(0xFFB45309)),
+    DocumentCategoryOption("insurance", "بیمه", Icons.Outlined.Shield, Color(0xFF7C3AED)),
+    DocumentCategoryOption("education", "تحصیلی", Icons.Outlined.School, Color(0xFF0369A1)),
+    DocumentCategoryOption("medical", "پزشکی", Icons.Outlined.MedicalServices, Color(0xFFDC2626)),
+    DocumentCategoryOption("property", "املاک", Icons.Outlined.Home, Color(0xFF15803D)),
+    DocumentCategoryOption("employment", "شغلی", Icons.Outlined.Work, Color(0xFF475569)),
+    DocumentCategoryOption("travel", "سفر", Icons.Outlined.Flight, Color(0xFF0891B2)),
+    DocumentCategoryOption("family", "خانوادگی", Icons.Outlined.FamilyRestroom, Color(0xFFDB2777)),
+    DocumentCategoryOption("legal", "حقوقی", Icons.Outlined.Gavel, Color(0xFF9333EA)),
+    DocumentCategoryOption("bills", "قبوض و خدمات", Icons.Outlined.ReceiptLong, Color(0xFFCA8A04)),
+    DocumentCategoryOption("membership", "عضویت و اشتراک", Icons.Outlined.CardMembership, Color(0xFF4F46E5)),
+    DocumentCategoryOption("general", "عمومی و سایر", Icons.Outlined.Folder, Color(0xFF64748B))
 )
 
-private fun documentCategoryLabel(key: String): String =
-    DOCUMENT_CATEGORIES.firstOrNull { it.key == key.lowercase() }?.label ?: key
+private fun documentCategory(key: String): DocumentCategoryOption =
+    DOCUMENT_CATEGORIES.firstOrNull { it.key == key.lowercase() } ?: DOCUMENT_CATEGORIES.last()
+
+private fun documentCategoryLabel(key: String): String = documentCategory(key).label
+
+@Composable
+private fun DocumentCategoryBadge(categoryKey: String, compact: Boolean = false) {
+    val category = documentCategory(categoryKey)
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = category.color.copy(alpha = 0.13f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, category.color.copy(alpha = 0.3f))
+    ) {
+        Row(
+            Modifier.padding(horizontal = if (compact) 7.dp else 9.dp, vertical = if (compact) 4.dp else 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(category.icon, contentDescription = null, modifier = Modifier.size(if (compact) 13.dp else 15.dp), tint = category.color)
+            Text(category.label, style = MaterialTheme.typography.labelSmall, color = category.color, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun DocumentTagBadge(tag: String, compact: Boolean = false) {
+    val tint = MaterialTheme.colorScheme.tertiary
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.82f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, tint.copy(alpha = 0.32f))
+    ) {
+        Row(
+            Modifier.padding(horizontal = if (compact) 7.dp else 9.dp, vertical = if (compact) 3.dp else 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text("#", color = tint, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium)
+            Text(tag, color = MaterialTheme.colorScheme.onTertiaryContainer, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun DocumentTagBadges(tags: List<String>, maxVisible: Int = 3, compact: Boolean = false) {
+    if (tags.isEmpty()) return
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        tags.take(maxVisible).forEach { DocumentTagBadge(it, compact) }
+        if (tags.size > maxVisible) {
+            Text("+${tags.size - maxVisible}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
+        }
+    }
+}
 
 @Composable
 private fun DocumentCategoryPicker(selectedKey: String, onSelected: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    val selected = DOCUMENT_CATEGORIES.firstOrNull { it.key == selectedKey } ?: DOCUMENT_CATEGORIES.last()
+    val selected = documentCategory(selectedKey)
     Box {
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Icon(selected.icon, contentDescription = null, tint = selected.color)
+            Spacer(Modifier.width(8.dp))
             Text("دسته‌بندی: ${selected.label}")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DOCUMENT_CATEGORIES.forEach { category ->
                 DropdownMenuItem(
-                    text = { Text("${category.symbol}  ${category.label}") },
+                    leadingIcon = { Icon(category.icon, contentDescription = null, tint = category.color) },
+                    text = { Text(category.label) },
                     onClick = { onSelected(category.key); expanded = false }
                 )
             }
