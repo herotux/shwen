@@ -1858,8 +1858,6 @@ private fun SettingsPage(
                         SettingsInfoRow("ذخیره‌سازی", "اطلاعات و فایل‌ها داخل فضای خصوصی و رمزگذاری‌شده برنامه نگهداری می‌شوند.")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsInfoRow("اتصال اینترنت", "برای مشاهده و مدیریت مدارک به اینترنت نیاز نیست.")
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        SettingsInfoRow("پشتیبان‌گیری", "امکان تهیه نسخه پشتیبان هنوز در این نسخه فعال نشده است.")
                     }
                 }
             }
@@ -2476,17 +2474,6 @@ private fun decodeDocumentTags(raw: String): List<String> = try {
     val json = org.json.JSONArray(raw)
     (0 until json.length()).mapNotNull { json.optString(it).takeIf(String::isNotBlank) }
 } catch (_: Exception) { emptyList() }
-
-@Composable
-private fun SettingsRow(title: String, description: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
 
 private fun decodeDocumentImage(uri: Uri, context: android.content.Context): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
