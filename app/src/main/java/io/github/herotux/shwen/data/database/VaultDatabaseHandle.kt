@@ -83,6 +83,7 @@ class VaultDatabaseHandle private constructor(
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE people ADD COLUMN firstName TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE people ADD COLUMN lastName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("UPDATE people SET firstName = CASE WHEN instr(trim(displayName), ' ') > 0 THEN substr(trim(displayName), 1, instr(trim(displayName), ' ') - 1) ELSE trim(displayName) END, lastName = CASE WHEN instr(trim(displayName), ' ') > 0 THEN substr(trim(displayName), instr(trim(displayName), ' ') + 1) ELSE '' END")
                 db.execSQL("ALTER TABLE people ADD COLUMN nationalId TEXT")
                 db.execSQL("ALTER TABLE people ADD COLUMN birthCertificateNumber TEXT")
                 db.execSQL("ALTER TABLE people ADD COLUMN birthDateEpochDay INTEGER")
