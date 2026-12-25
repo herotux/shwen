@@ -161,7 +161,7 @@ private fun ShwenJalaliDatePickerSheet(
                             selectedDay = selectedDay.coerceAtMost(ShwenPersianDate.jalaliMonthLength(year, month))
                             showMonthYear = false
                         }
-                    }, enabled = normalizeDateDigits(yearInput).toIntOrNull() in 1200..1600) { Text("اعمال") }
+                    }, enabled = normalizeDateDigits(yearInput).toIntOrNull()?.let { it in 1200..1600 } == true) { Text("اعمال") }
                 }
             } else {
                 Text("انتخاب تاریخ شمسی", style = MaterialTheme.typography.titleLarge)

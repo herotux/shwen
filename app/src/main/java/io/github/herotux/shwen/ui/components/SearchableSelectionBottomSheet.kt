@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +37,7 @@ data class SearchableSelectionOption(
 )
 
 /** Searchable selector with optional caller-persisted custom values. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchableSelectionBottomSheet(
     title: String,
