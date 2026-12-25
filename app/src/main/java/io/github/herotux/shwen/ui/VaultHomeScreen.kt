@@ -113,6 +113,8 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var tab by remember { mutableStateOf(VaultTab.HOME) }
     var showDocumentDialog by remember { mutableStateOf(false) }
     var showPersonDialog by remember { mutableStateOf(false) }
+    var addingContentDocumentId by remember { mutableStateOf<String?>(null) }
+    var addingCustomFieldDocumentId by remember { mutableStateOf<String?>(null) }
     var selectedDocumentId by remember { mutableStateOf<String?>(null) }
     var selectedPersonId by remember { mutableStateOf<String?>(null) }
     var editingDocument by remember { mutableStateOf<DocumentEntity?>(null) }
@@ -380,6 +382,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 session = session, attachmentStore = attachmentStore,
                 onAdd = { showDocumentDialog = true }, onAttach = ::pickFile,
                 selectedDocumentId = selectedDocumentId, onOpenImage = { viewerFileId = it },
+                onAddContent = { addingContentDocumentId = it },
                 personName = people.firstOrNull { it.id == selectedPersonId }?.displayName,
                 onClearPerson = { selectedPersonId = null },
                 onSelectDocument = { doc -> selectedDocumentId = doc.id; markDocumentViewed(doc) },
@@ -731,6 +734,7 @@ private fun DocumentsPage(
     documentFields: Map<String, List<DocumentFieldEntity>>,
     session: VaultSession, attachmentStore: EncryptedAttachmentStore, onAdd: () -> Unit,
     onAttach: (String) -> Unit, selectedDocumentId: String?, onOpenImage: (String) -> Unit,
+    onAddContent: (String) -> Unit,
     personName: String?, onClearPerson: () -> Unit,
     onSelectDocument: (DocumentEntity) -> Unit, onBackToList: () -> Unit,
     onToggleFavorite: (DocumentEntity) -> Unit,
@@ -925,8 +929,8 @@ private fun DocumentsPage(
                 }
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = { onAttach(selectedDocument.id) }, modifier = Modifier.weight(1f)) { ActionButtonText("افزودن فایل") }
-                        Button(onClick = { onEditDocument(selectedDocument) }, modifier = Modifier.weight(1f)) { ActionButtonText("ویرایش مدرک") }
+                        Button(onClick = { onAddContent(selectedDocument.id) }, modifier = Modifier.weight(1f)) { ActionButtonText("＋ افزودن") }
+                        OutlinedButton(onClick = { onEditDocument(selectedDocument) }, modifier = Modifier.weight(1f)) { ActionButtonText("ویرایش مدرک") }
                     }
                 }
             }
@@ -940,7 +944,10 @@ private fun DocumentsPage(
                 PageHeader(if (personName == null) "مدارک" else "مدارک ${personName}", if (personName == null) "کتابخانه امن اسناد خانواده" else "مدارک ثبت‌شده به نام این عضو")
             }
             if (personName != null) {
-                TextButton(onClick = onClearPerson) { Text("→  همه مدارک") }
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = onAdd) { Text("＋ افزودن مدرک") }
+                    TextButton(onClick = onClearPerson) { Text("→  همه مدارک") }
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1093,6 +1100,7 @@ private fun DocumentsPage(
                                     }
                                     SearchHighlightText(field.value, searchTokens, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                                     SearchHighlightText(document.title, searchTokens, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("مالک: " + (peopleById[document.ownerPersonId]?.displayName ?: "بدون مالک مشخص"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
