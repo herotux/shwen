@@ -11,6 +11,7 @@ import androidx.core.content.FileProvider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,7 +30,6 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.github.herotux.shwen.data.bank.BankCardRules
-import io.github.herotux.shwen.data.bank.BankIdentity
 import io.github.herotux.shwen.data.database.entity.BankCardEntity
 import io.github.herotux.shwen.data.database.entity.DocumentEntity
 import io.github.herotux.shwen.data.database.entity.DocumentFileEntity
@@ -77,7 +77,6 @@ fun PersonProfilePage(
                 TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(image)
                     .addOnSuccessListener { result ->
                         val text = result.text
-                        val normalized = BankCardRules.normalizeDigits(text)
                         val card = Regex("(?<!\\d)(?:\\d[ \\-]?){15}\\d(?!\\d)")
                             .find(text)?.value?.let { BankCardRules.normalizeDigits(it).filter(Char::isDigit) }.orEmpty()
                         val iban = Regex("(?i)IR[ \\-]*\\d(?:[ \\-]*\\d){23}")
@@ -403,6 +402,50 @@ private fun BankCardDialog(
             }
         },
         confirmButton = { Button(enabled = cardValid && ibanValid && holder.isNotBlank(), onClick = { onSave(number, holder, iban, account) }) { Text("ذخیره کارت") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
+}
+
+@Composable
+fun EditPersonProfileDialog(person: PersonEntity, onDismiss: () -> Unit, onSave: (PersonEntity) -> Unit) {
+    var firstName by remember(person.id) { mutableStateOf(person.firstName.ifBlank { person.displayName.trim().substringBefore(" ") }) }
+    var lastName by remember(person.id) { mutableStateOf(person.lastName.ifBlank { person.displayName.trim().substringAfter(" ", "") }) }
+    var nationalId by remember(person.id) { mutableStateOf(person.nationalId.orEmpty()) }
+    var birthCertificate by remember(person.id) { mutableStateOf(person.birthCertificateNumber.orEmpty()) }
+    var birthDate by remember(person.id) { mutableStateOf(ShwenPersianDate.formatEpochDay(person.birthDateEpochDay)) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ویرایش پروفایل") },
+        text = {
+            Column(Modifier.heightIn(max = 560.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                OutlinedTextField(firstName, { firstName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام") }, singleLine = true)
+                OutlinedTextField(lastName, { lastName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام خانوادگی") }, singleLine = true)
+                OutlinedTextField(nationalId, { nationalId = it }, modifier = Modifier.fillMaxWidth(), label = { Text("کد ملی") }, singleLine = true)
+                OutlinedTextField(birthCertificate, { birthCertificate = it }, modifier = Modifier.fillMaxWidth(), label = { Text("شماره شناسنامه") }, singleLine = true)
+                ShwenJalaliDateField("تاریخ تولد", birthDate, { birthDate = it })
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            Button(enabled = firstName.isNotBlank(), onClick = {
+                try {
+                    val fullName = listOf(firstName.trim(), lastName.trim()).filter(String::isNotBlank).joinToString(" ")
+                    val epochDay = ShwenPersianDate.parseToEpochDay(birthDate)
+                    onSave(person.copy(
+                        displayName = fullName,
+                        firstName = firstName.trim(),
+                        lastName = lastName.trim(),
+                        nationalId = nationalId.trim().ifBlank { null },
+                        birthCertificateNumber = birthCertificate.trim().ifBlank { null },
+                        birthDateEpochDay = epochDay,
+                        updatedAtEpochMillis = System.currentTimeMillis()
+                    ))
+                } catch (failure: Exception) {
+                    error = failure.message ?: "اطلاعات واردشده معتبر نیست."
+                }
+            }) { Text("ذخیره تغییرات") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
 }
