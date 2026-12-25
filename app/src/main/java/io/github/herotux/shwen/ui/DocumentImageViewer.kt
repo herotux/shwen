@@ -41,7 +41,10 @@ fun DocumentImageViewer(
     initialFileId: String,
     session: VaultSession,
     attachmentStore: EncryptedAttachmentStore,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit = {},
+    onShare: () -> Unit = {},
+    onDelete: () -> Unit = {}
 ) {
     val images = remember(files) { files.filter { it.mimeType.startsWith("image/") } }
     var page by remember(images, initialFileId) {
@@ -169,7 +172,16 @@ fun DocumentImageViewer(
                 }
 
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onEdit) { Text("ویرایش") }
+                    TextButton(onClick = onShare) { Text("اشتراک‌گذاری") }
+                    TextButton(onClick = onDelete) { Text("حذف", color = Color(0xFFFF8A80)) }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
