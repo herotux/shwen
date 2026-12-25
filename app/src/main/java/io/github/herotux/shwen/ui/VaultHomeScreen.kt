@@ -365,11 +365,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                     } catch (_: Exception) {
                         newId?.let { withContext(Dispatchers.IO) { edit.encryptedStore.delete(it) } }
                         status = "ذخیره تصویر ویرایش‌شده انجام نشد."
-                    } finally {
-                        if (!editedBitmap.isRecycled) editedBitmap.recycle()
                     }
-                } else if (!editedBitmap.isRecycled) {
-                    editedBitmap.recycle()
                 }
             }
         )
@@ -750,9 +746,6 @@ private fun AttachmentImageThumbnail(
 ) {
     var bitmap by remember(file.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var failed by remember(file.id) { mutableStateOf(false) }
-    DisposableEffect(bitmap) {
-        onDispose { bitmap?.takeIf { !it.isRecycled }?.recycle() }
-    }
     LaunchedEffect(file.id, session) {
         try {
             val decoded = withContext(Dispatchers.IO) {
