@@ -96,6 +96,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var editingDocument by remember { mutableStateOf<DocumentEntity?>(null) }
     var deletingDocument by remember { mutableStateOf<DocumentEntity?>(null) }
     var deletingFile by remember { mutableStateOf<DocumentFileEntity?>(null) }
+    var editingImageMetadata by remember { mutableStateOf<DocumentFileEntity?>(null) }
     var viewerFileId by remember { mutableStateOf<String?>(null) }
     var biometricAvailable by remember { mutableStateOf(false) }
     var biometricEnrolled by remember { mutableStateOf(false) }
@@ -343,7 +344,8 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 modifier = Modifier.padding(padding), people = people, documents = documents, files = files, session = session, attachmentStore = attachmentStore, status = status,
                 onDocuments = { tab = VaultTab.DOCUMENTS }, onFamily = { tab = VaultTab.FAMILY },
                 onAddDocument = { showDocumentDialog = true }, onAddPerson = { showPersonDialog = true }, onLock = ::lockVault,
-                onSearch = { tab = VaultTab.DOCUMENTS }, onOpenImage = { viewerFileId = it }, onMarkViewed = ::markDocumentViewed
+                onSearch = { tab = VaultTab.DOCUMENTS }, onOpenImage = { viewerFileId = it }, onMarkViewed = ::markDocumentViewed,
+                onOpenDocument = { doc -> selectedDocumentId = doc.id; tab = VaultTab.DOCUMENTS; markDocumentViewed(doc) }
             )
             VaultTab.DOCUMENTS -> DocumentsPage(
                 modifier = Modifier.padding(padding),
@@ -358,7 +360,19 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 onBackToList = { selectedDocumentId = null },
                 onToggleFavorite = ::toggleDocumentFavorite,
                 onEditDocument = { editingDocument = it }, onDeleteDocument = { deletingDocument = it },
-                onEditImage = ::editImage, onShareImage = ::shareImage, onDeleteImage = { deletingFile = it }
+                onEditImage = ::editImage, onShareImage = ::shareImage, onDeleteImage = { deletingFile = it },
+                onEditImageMetadata = { editingImageMetadata = it },
+                onSetCover = { document, file ->
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                val db = database ?: error("گاوصندوق قفل است")
+                                db.documents.update(document.copy(coverFileId = file.id, updatedAtEpochMillis = System.currentTimeMillis()))
+                            }
+                            status = "تصویر نمایشی مدرک تغییر کرد."
+                        } catch (_: Exception) { status = "تغییر تصویر نمایشی انجام نشد." }
+                    }
+                }
             )
             VaultTab.FAMILY -> FamilyPage(
                 Modifier.padding(padding), people, documents, { showPersonDialog = true },
@@ -439,15 +453,17 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     editingDocument?.let { document ->
         EditDocumentDialog(
             document = document,
+            fields = documentFields[document.id].orEmpty(),
             people = people,
             enabled = database != null,
             onDismiss = { editingDocument = null },
-            onSave = { updated ->
+            onSave = { updated, updatedFields ->
                 scope.launch {
                     try {
                         withContext(Dispatchers.IO) {
                             val db = database ?: error("گاوصندوق قفل است")
                             db.documents.update(updated)
+                            db.documents.replaceFields(updated.id, updatedFields)
                         }
                         editingDocument = null
                         status = "تغییرات مدرک ذخیره شد."
@@ -465,6 +481,24 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             text = { Text("«${document.title}» و تمام تصاویر و فایل‌های پیوست آن برای همیشه حذف می‌شوند. این کار قابل بازگشت نیست.") },
             confirmButton = { TextButton(onClick = { removeDocument(document) }) { Text("حذف", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { deletingDocument = null }) { Text("انصراف") } }
+        )
+    }
+    editingImageMetadata?.let { file ->
+        EditImageMetadataDialog(
+            file = file,
+            onDismiss = { editingImageMetadata = null },
+            onSave = { note, tags ->
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val db = database ?: error("گاوصندوق قفل است")
+                            db.documentFiles.update(file.copy(imageNote = note.trim().ifBlank { null }, imageTagsText = encodeDocumentTags(tags)))
+                        }
+                        editingImageMetadata = null
+                        status = "یادداشت و برچسب تصویر ذخیره شد."
+                    } catch (_: Exception) { status = "ذخیره اطلاعات تصویر انجام نشد." }
+                }
+            }
         )
     }
     deletingFile?.let { file ->
@@ -563,7 +597,8 @@ private fun DashboardPage(
     modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, files: List<DocumentFileEntity>,
     session: VaultSession, attachmentStore: EncryptedAttachmentStore,
     status: String, onDocuments: () -> Unit, onFamily: () -> Unit, onAddDocument: () -> Unit, onAddPerson: () -> Unit, onLock: () -> Unit,
-    onSearch: () -> Unit, onOpenImage: (String) -> Unit, onMarkViewed: (DocumentEntity) -> Unit
+    onSearch: () -> Unit, onOpenImage: (String) -> Unit, onMarkViewed: (DocumentEntity) -> Unit,
+    onOpenDocument: (DocumentEntity) -> Unit
 ) {
     var selectedDeckDocumentId by remember { mutableStateOf<String?>(null) }
     val deckDocuments = remember(documents) { documents.sortedByDescending { it.updatedAtEpochMillis } }
@@ -634,17 +669,15 @@ private fun DashboardPage(
                     contentPadding = PaddingValues(horizontal = 28.dp, vertical = 8.dp)
                 ) {
                     items(deckDocuments, key = { it.id }) { doc ->
-                        val cover = files.firstOrNull { it.documentId == doc.id && it.mimeType.startsWith("image/") }
+                        val cover = files.firstOrNull { it.documentId == doc.id && it.id == doc.coverFileId && it.mimeType.startsWith("image/") }
+                            ?: files.firstOrNull { it.documentId == doc.id && it.mimeType.startsWith("image/") }
                         DocumentDeckCard(
                             doc, files.count { it.documentId == doc.id }, selectedDeckDocumentId == doc.id,
                             cover, session, attachmentStore,
-                            onSelect = { selectedDeckDocumentId = doc.id; onMarkViewed(doc) },
+                            onSelect = { selectedDeckDocumentId = doc.id; onMarkViewed(doc); onOpenDocument(doc) },
                             onOpenImage = { cover?.let { onOpenImage(it.id) } }
                         )
                     }
-                }
-                documents.firstOrNull { it.id == selectedDeckDocumentId }?.let { selected ->
-                    SelectedDocumentPanel(selected, files.filter { it.documentId == selected.id }, session, attachmentStore, onDocuments, onOpenImage)
                 }
             }
         }
@@ -672,7 +705,9 @@ private fun DocumentsPage(
     onToggleFavorite: (DocumentEntity) -> Unit,
     onEditDocument: (DocumentEntity) -> Unit, onDeleteDocument: (DocumentEntity) -> Unit,
     onEditImage: (DocumentFileEntity) -> Unit, onShareImage: (DocumentFileEntity) -> Unit,
-    onDeleteImage: (DocumentFileEntity) -> Unit
+    onDeleteImage: (DocumentFileEntity) -> Unit,
+    onEditImageMetadata: (DocumentFileEntity) -> Unit,
+    onSetCover: (DocumentEntity, DocumentFileEntity) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var filters by remember { mutableStateOf(DocumentLibraryFilters()) }
@@ -705,7 +740,7 @@ private fun DocumentsPage(
                     document.issuedOnEpochDay?.let(ShwenPersianDate::formatEpochDay),
                     document.expiresOnEpochDay?.let(ShwenPersianDate::formatEpochDay)
                 ).plus(fields.flatMap { listOf(it.fieldKey, it.displayLabel, it.value) })
-                    .plus(attachments.flatMap { listOf(it.displayName, it.mimeType) })
+                    .plus(attachments.flatMap { listOf(it.displayName, it.mimeType, it.imageNote, it.imageTagsText) })
                     .joinToString(" ")
             )
             val queryMatches = normalizedQuery.isBlank() ||
@@ -814,7 +849,10 @@ private fun DocumentsPage(
                     SelectedDocumentPanel(
                         selectedDocument, filesByDocument[selectedDocument.id].orEmpty(),
                         session, attachmentStore, onBackToList, onOpenImage, onEditImage, onShareImage, onDeleteImage,
-                        showMetadata = false
+                        showMetadata = false,
+                        coverFileId = selectedDocument.coverFileId,
+                        onEditImageMetadata = onEditImageMetadata,
+                        onSetCover = { file -> onSetCover(selectedDocument, file) }
                     )
                 }
                 item {
@@ -841,10 +879,11 @@ private fun DocumentsPage(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(52.dp),
                 singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium,
                 shape = MaterialTheme.shapes.large,
-                placeholder = { Text("جست‌وجو در همه اطلاعات مدارک…") },
+                placeholder = { Text("جست‌وجو", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Text("⌕", style = MaterialTheme.typography.titleLarge) },
                 trailingIcon = {
                     if (searchQuery.isNotBlank()) IconButton(onClick = { searchQuery = "" }) { Text("×") }
@@ -934,7 +973,8 @@ private fun DocumentsPage(
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(vertical = 2.dp)) {
                             items(favoriteDocuments, key = { it.id }) { document ->
                                 FavoriteDocumentTile(
-                                    document, filesByDocument[document.id].orEmpty().firstOrNull { it.mimeType.startsWith("image/") },
+                                    document, filesByDocument[document.id].orEmpty().firstOrNull { it.id == document.coverFileId && it.mimeType.startsWith("image/") }
+                                        ?: filesByDocument[document.id].orEmpty().firstOrNull { it.mimeType.startsWith("image/") },
                                     session, attachmentStore,
                                     onClick = { onSelectDocument(document) },
                                     onToggleFavorite = { onToggleFavorite(document) }
@@ -1040,7 +1080,8 @@ private fun DocumentLibraryRow(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    val cover = attachments.firstOrNull { it.mimeType.startsWith("image/") }
+    val cover = attachments.firstOrNull { it.id == document.coverFileId && it.mimeType.startsWith("image/") }
+        ?: attachments.firstOrNull { it.mimeType.startsWith("image/") }
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1496,7 +1537,10 @@ private fun SelectedDocumentPanel(
     onEditImage: (DocumentFileEntity) -> Unit = {},
     onShareImage: (DocumentFileEntity) -> Unit = {},
     onDeleteImage: (DocumentFileEntity) -> Unit = {},
-    showMetadata: Boolean = true
+    showMetadata: Boolean = true,
+    coverFileId: String? = null,
+    onEditImageMetadata: (DocumentFileEntity) -> Unit = {},
+    onSetCover: (DocumentFileEntity) -> Unit = {}
 ) {
     Card(modifier = Modifier.animateContentSize(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1510,7 +1554,7 @@ private fun SelectedDocumentPanel(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text(if (files.isEmpty()) "هنوز فایلی برای این مدرک ثبت نشده." else "فایل‌های پیوست", style = MaterialTheme.typography.titleSmall)
-            AttachmentGallery(files, session, attachmentStore, onOpenImage, onEditImage, onShareImage, onDeleteImage)
+            AttachmentGallery(files, session, attachmentStore, onOpenImage, onEditImage, onShareImage, onDeleteImage, coverFileId, onEditImageMetadata, onSetCover)
             if (showMetadata) TextButton(onClick = onOpenAll, modifier = Modifier.align(Alignment.End)) { ActionButtonText("رفتن به همه مدارک") }
         }
     }
@@ -1524,7 +1568,10 @@ private fun AttachmentGallery(
     onOpenImage: (String) -> Unit,
     onEditImage: (DocumentFileEntity) -> Unit = {},
     onShareImage: (DocumentFileEntity) -> Unit = {},
-    onDeleteImage: (DocumentFileEntity) -> Unit = {}
+    onDeleteImage: (DocumentFileEntity) -> Unit = {},
+    coverFileId: String? = null,
+    onEditImageMetadata: (DocumentFileEntity) -> Unit = {},
+    onSetCover: (DocumentFileEntity) -> Unit = {}
 ) {
     val imageFiles = files.filter { it.mimeType.startsWith("image/") }
     val otherFiles = files.filterNot { it.mimeType.startsWith("image/") }
@@ -1540,11 +1587,16 @@ private fun AttachmentGallery(
             items(imageFiles, key = { it.id }) { file ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     AttachmentImageThumbnail(file, session, attachmentStore, onClick = { onOpenImage(file.id) })
+                    if (!file.imageNote.isNullOrBlank()) Text(file.imageNote!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(112.dp))
+                    val imageTags = decodeDocumentTags(file.imageTagsText)
+                    if (imageTags.isNotEmpty()) Text(imageTags.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(112.dp))
                     var menuExpanded by remember(file.id) { mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { menuExpanded = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                             DropdownMenuItem(text = { Text("ویرایش و برش") }, onClick = { menuExpanded = false; onEditImage(file) })
+                            DropdownMenuItem(text = { Text("یادداشت و برچسب") }, onClick = { menuExpanded = false; onEditImageMetadata(file) })
+                            DropdownMenuItem(text = { Text(if (coverFileId == file.id) "تصویر نمایشی فعلی" else "انتخاب به‌عنوان تصویر نمایشی") }, enabled = coverFileId != file.id, onClick = { menuExpanded = false; onSetCover(file) })
                             DropdownMenuItem(text = { Text("اشتراک‌گذاری") }, onClick = { menuExpanded = false; onShareImage(file) })
                             DropdownMenuItem(text = { Text("حذف تصویر", color = MaterialTheme.colorScheme.error) }, onClick = { menuExpanded = false; onDeleteImage(file) })
                         }
