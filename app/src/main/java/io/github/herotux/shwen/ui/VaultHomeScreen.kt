@@ -1520,6 +1520,13 @@ private fun EditDocumentDialog(
                     validFields.filter { it.type == CustomFieldType.DATE }.forEach {
                         require(ShwenPersianDate.parseToEpochDay(it.value) != null) { "مقدار فیلد «${it.key}» باید تاریخ شمسی معتبر باشد." }
                     }
+                    validFields.filter { it.type == CustomFieldType.NUMBER || it.type == CustomFieldType.AMOUNT }.forEach { field ->
+                        val numericValue = normalizeDocumentSearchText(field.value)
+                            .replace('٫', '.')
+                            .replace(Regex("[,،٬\\s]"), "")
+                        val pattern = if (field.type == CustomFieldType.NUMBER) Regex("\\d+") else Regex("\\d+(\\.\\d+)?")
+                        require(pattern.matches(numericValue)) { "مقدار فیلد «${field.key}» باید عددی باشد." }
+                    }
                     val storedFields = validFields.mapIndexed { index, field ->
                         DocumentFieldEntity(
                             UUID.randomUUID().toString(), document.id, field.key.trim(), field.key.trim(),
