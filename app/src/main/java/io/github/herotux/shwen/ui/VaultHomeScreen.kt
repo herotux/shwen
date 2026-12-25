@@ -232,6 +232,12 @@ private fun DocumentTagEditor(
         if (clean.isNotBlank() && tags.none { it.equals(clean, ignoreCase = true) }) onTagsChange(tags + clean)
         input = ""
     }
+    fun addCompletedTags(rawValues: List<String>) {
+        val additions = rawValues.map { it.trim().trimStart('#') }
+            .filter { it.isNotBlank() && tags.none { existing -> existing.equals(it, ignoreCase = true) } }
+            .distinctBy { it.lowercase() }
+        if (additions.isNotEmpty()) onTagsChange(tags + additions)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text("برچسب‌ها", style = MaterialTheme.typography.titleSmall)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -243,12 +249,14 @@ private fun DocumentTagEditor(
                         val parts = typed.split(Regex("[\\s,،]+"))
                         val endsWithDelimiter = typed.lastOrNull()?.let { it.isWhitespace() || it == ',' || it == '،' } == true
                         val completed = if (endsWithDelimiter) parts else parts.dropLast(1)
-                        completed.forEach { addTag(it) }
+                        addCompletedTags(completed)
                         input = if (endsWithDelimiter) "" else parts.lastOrNull().orEmpty()
                     } else input = typed
                 },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { addTag(input) }),
                 label = { Text("افزودن برچسب") },
                 prefix = { Text("#", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold) },
                 placeholder = { Text("مثلاً مهم یا نیازمند تمدید") }
@@ -2233,7 +2241,7 @@ private fun AddDocumentDialog(people: List<PersonEntity>, customCategories: List
                 ShwenJalaliDateField("تاریخ انقضا", expires, { expires = it }, placeholder = "انتخاب تاریخ انقضا")
                 dateError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("صاحب مدرک: " + (people.firstOrNull { it.id == ownerId }?.displayName ?: "بدون تعیین"))
+                    Text("صاحب مدرک: " + (people.firstOrNull { it.id == ownerId }?.displayName ?: pendingPeople[ownerId]?.displayName ?: "بدون تعیین"))
                 }
                 if (menu) {
                     SearchableSelectionBottomSheet(
@@ -2502,6 +2510,7 @@ private fun AddCustomFieldBottomSheet(documentId: String, existingFields: List<D
         }
     }
 }
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditImageMetadataDialog(
     file: DocumentFileEntity,
@@ -2509,25 +2518,24 @@ private fun EditImageMetadataDialog(
     onSave: (String, List<String>) -> Unit
 ) {
     var note by remember(file.id) { mutableStateOf(file.imageNote.orEmpty()) }
-    var tags by remember(file.id) { mutableStateOf(decodeDocumentTags(file.imageTagsText).joinToString("، ")) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("اطلاعات تصویر") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(file.displayName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("یادداشت تصویر") }, minLines = 2, maxLines = 4)
-                OutlinedTextField(tags, { tags = it }, modifier = Modifier.fillMaxWidth(), label = { Text("برچسب‌های تصویر") }, supportingText = { Text("برچسب‌ها را با ویرگول جدا کن") })
+    var tags by remember(file.id) { mutableStateOf(decodeDocumentTags(file.imageTagsText)) }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("اطلاعات تصویر", style = MaterialTheme.typography.titleLarge)
+            Text(file.displayName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("یادداشت تصویر") }, minLines = 2, maxLines = 4)
+            DocumentTagEditor(tags, { tags = it }, emptyList())
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("انصراف") }
+                Button(onClick = { onSave(note, tags) }, modifier = Modifier.weight(1f)) { Text("ذخیره") }
             }
-        },
-        confirmButton = {
-            Button(onClick = { onSave(note, tags.split(',', '،').map { it.trim() }.filter { it.isNotBlank() }.distinct()) }) { Text("ذخیره") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
+        }
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddPersonDialog(enabled: Boolean, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
