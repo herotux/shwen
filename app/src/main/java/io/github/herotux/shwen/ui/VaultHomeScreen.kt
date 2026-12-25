@@ -485,6 +485,39 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             }
         }
     }
+    addingContentDocumentId?.let { documentId ->
+        val target = documents.firstOrNull { it.id == documentId }
+        if (target != null) ModalBottomSheet(onDismissRequest = { addingContentDocumentId = null }) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("افزودن به مدرک", style = MaterialTheme.typography.titleLarge)
+                Text(target.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ListItem(headlineContent = { Text("افزودن تصویر یا فایل") }, supportingContent = { Text("انتخاب از حافظه و ذخیره رمزگذاری‌شده") }, leadingContent = { Text("▧") }, modifier = Modifier.clickable { addingContentDocumentId = null; pickFile(documentId) })
+                HorizontalDivider()
+                ListItem(headlineContent = { Text("افزودن فیلد سفارشی") }, supportingContent = { Text("ثبت شماره، تاریخ و اطلاعات اختصاصی") }, leadingContent = { Text("☷") }, modifier = Modifier.clickable { addingContentDocumentId = null; addingCustomFieldDocumentId = documentId })
+            }
+        }
+    }
+    addingCustomFieldDocumentId?.let { documentId ->
+        AddCustomFieldBottomSheet(
+            existingFields = documentFields[documentId].orEmpty(),
+            onDismiss = { addingCustomFieldDocumentId = null },
+            onSave = { field ->
+                val target = documents.firstOrNull { it.id == documentId }
+                if (target != null) scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val db = database ?: error("گاوصندوق قفل است")
+                            db.documents.insertFields(listOf(field))
+                            db.documents.update(target.copy(updatedAtEpochMillis = System.currentTimeMillis()))
+                        }
+                        addingCustomFieldDocumentId = null
+                        status = "فیلد سفارشی اضافه شد."
+                    } catch (failure: Exception) { status = failure.message ?: "افزودن فیلد انجام نشد." }
+                }
+            }
+        )
+    }
+
     editingDocument?.let { document ->
         EditDocumentDialog(
             document = document,
