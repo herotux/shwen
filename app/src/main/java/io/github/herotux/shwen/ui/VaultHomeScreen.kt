@@ -757,25 +757,33 @@ private fun DocumentsPage(
     val peopleById = remember(people) { people.associateBy { it.id } }
     val typesById = remember(documentTypes) { documentTypes.associateBy { it.id } }
     val filesByDocument = remember(files) { files.groupBy { it.documentId } }
-    val activeFiltersCount = filters.activeCount()
-    val matchingDocuments = remember(
-        documents, files, people, documentTypes, documentFields, normalizedQuery, filters, today
-    ) {
-        documents.filter { document ->
+    val documentSearchIndex = remember(documents, files, peopleById, typesById, documentFields) {
+        documents.associate { document ->
             val owner = peopleById[document.ownerPersonId]
             val type = typesById[document.documentTypeId]
-            val attachments = filesByDocument[document.id].orEmpty()
             val fields = documentFields[document.id].orEmpty()
-            val searchable = normalizeDocumentSearchText(
+            val attachments = filesByDocument[document.id].orEmpty()
+            document.id to normalizeDocumentSearchText(
                 listOfNotNull(
-                    document.title, document.documentNumber, document.issuer, document.notes,
-                    document.tagsText, owner?.displayName, owner?.relationCode, type?.displayName, type?.stableKey, type?.categoryKey,
+                    document.title, document.documentNumber, document.issuer, document.notes, document.tagsText,
+                    owner?.displayName, owner?.relationCode, type?.displayName, type?.stableKey, type?.categoryKey,
                     document.issuedOnEpochDay?.let(ShwenPersianDate::formatEpochDay),
                     document.expiresOnEpochDay?.let(ShwenPersianDate::formatEpochDay)
                 ).plus(fields.flatMap { listOf(it.fieldKey, it.displayLabel, it.value) })
                     .plus(attachments.flatMap { listOf(it.displayName, it.mimeType, it.imageNote, it.imageTagsText) })
                     .joinToString(" ")
             )
+        }
+    }
+    val activeFiltersCount = filters.activeCount()
+    val matchingDocuments = remember(
+        documents, files, people, documentTypes, documentFields, documentSearchIndex, normalizedQuery, filters, today
+    ) {
+        documents.filter { document ->
+            val owner = peopleById[document.ownerPersonId]
+            val type = typesById[document.documentTypeId]
+            val attachments = filesByDocument[document.id].orEmpty()
+            val searchable = documentSearchIndex[document.id].orEmpty()
             val queryMatches = normalizedQuery.isBlank() ||
                 normalizedQuery.split(Regex("\\s+")).filter(String::isNotBlank).all { token -> searchable.contains(token) }
             val ownerMatches = filters.ownerId == null || document.ownerPersonId == filters.ownerId
