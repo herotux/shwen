@@ -41,13 +41,8 @@ fun DocumentImageEditor(
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var processingError by remember { mutableStateOf<String?>(null) }
 
-    // The editor owns the decoded source bitmap. Release it only after this
-    // dialog leaves composition, never from the parent's save/cancel callback.
-    DisposableEffect(bitmap) {
-        onDispose {
-            if (!bitmap.isRecycled) bitmap.recycle()
-        }
-    }
+    // Do not manually recycle Bitmaps used by Compose. A draw pass can still
+    // reference the native bitmap for one more frame after this dialog changes state.
 
     // Do not run native OpenCV as soon as a file is selected. Some devices
     // terminate the process while native image processing allocates its Mats.
@@ -71,8 +66,7 @@ fun DocumentImageEditor(
                         rotation = rotation
                     )
                 }
-                preview?.recycle()
-                preview = result
+                    preview = result
                 processingError = null
             } catch (_: Exception) {
                 processingError = "ساخت پیش‌نمایش انجام نشد؛ تصویر کوچک‌تر یا محدوده برش ساده‌تری انتخاب کن."
@@ -84,7 +78,6 @@ fun DocumentImageEditor(
 
     Dialog(onDismissRequest = {
         if (!processing) {
-            preview?.recycle()
             preview = null
             onCancel()
         }
@@ -197,8 +190,7 @@ fun DocumentImageEditor(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         TextButton(onClick = {
-                            preview?.recycle()
-                            preview = null
+                                            preview = null
                             onCancel()
                         }, enabled = !processing, modifier = Modifier.weight(1f)) { Text("انصراف") }
                         Button(
@@ -223,8 +215,7 @@ fun DocumentImageEditor(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
                             onClick = {
-                                preview?.recycle()
-                                preview = null
+                                                    preview = null
                                 processingError = null
                             },
                             modifier = Modifier.weight(1f)
