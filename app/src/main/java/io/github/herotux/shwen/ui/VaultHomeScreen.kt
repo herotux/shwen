@@ -203,6 +203,65 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             status = "بازکردن انتخاب‌گر فایل انجام نشد."
         }
     }
+    fun editImage(file: DocumentFileEntity) {
+        scope.launch {
+            try {
+                val bitmap = withContext(Dispatchers.IO) {
+                    attachmentStore.decryptToTemporaryFile(session, file.encryptedFileId).use { decrypted ->
+                        BitmapFactory.decodeFile(decrypted.file.absolutePath)
+                    }
+                } ?: error("تصویر قابل خواندن نیست")
+                pendingImageEdit = PendingImageEdit(bitmap, file.documentId, file.displayName, session, attachmentStore, file.id)
+            } catch (_: Exception) {
+                status = "بازکردن تصویر برای ویرایش انجام نشد."
+            }
+        }
+    }
+    fun shareImage(file: DocumentFileEntity) {
+        scope.launch {
+            try {
+                shareEncryptedAttachment(context, session, attachmentStore, file)
+                status = "تصویر به اشتراک گذاشته شد."
+            } catch (_: Exception) {
+                status = "اشتراک‌گذاری تصویر انجام نشد."
+            }
+        }
+    }
+    fun removeImage(file: DocumentFileEntity) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val db = database ?: error("گاوصندوق قفل است")
+                    db.documentFiles.delete(file.id)
+                    attachmentStore.delete(file.encryptedFileId)
+                }
+                deletingFile = null
+                status = "تصویر حذف شد."
+            } catch (_: Exception) {
+                status = "حذف تصویر انجام نشد."
+            }
+        }
+    }
+    fun removeDocument(document: DocumentEntity) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val db = database ?: error("گاوصندوق قفل است")
+                    val attachments = files.filter { it.documentId == document.id }
+                    db.documents.archive(document.id, System.currentTimeMillis())
+                    attachments.forEach {
+                        db.documentFiles.delete(it.id)
+                        attachmentStore.delete(it.encryptedFileId)
+                    }
+                }
+                deletingDocument = null
+                if (selectedDocumentId == document.id) selectedDocumentId = null
+                status = "مدرک و فایل‌های پیوست آن حذف شدند."
+            } catch (_: Exception) {
+                status = "حذف مدرک انجام نشد."
+            }
+        }
+    }
     fun lockVault() {
         database?.close()
         database = null
@@ -238,8 +297,25 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 onAddDocument = { showDocumentDialog = true }, onAddPerson = { showPersonDialog = true }, onLock = ::lockVault,
                 onSearch = { showSearchDialog = true }, onOpenImage = { viewerFileId = it }
             )
-            VaultTab.DOCUMENTS -> DocumentsPage(Modifier.padding(padding), documents, files, session, attachmentStore, { showDocumentDialog = true }, ::pickFile, selectedDocumentId, { viewerFileId = it })
-            VaultTab.FAMILY -> FamilyPage(Modifier.padding(padding), people, documents, { showPersonDialog = true })
+            VaultTab.DOCUMENTS -> DocumentsPage(
+                modifier = Modifier.padding(padding),
+                documents = documents.filter { selectedPersonId == null || it.ownerPersonId == selectedPersonId },
+                files = files, session = session, attachmentStore = attachmentStore,
+                onAdd = { showDocumentDialog = true }, onAttach = ::pickFile,
+                selectedDocumentId = selectedDocumentId, onOpenImage = { viewerFileId = it },
+                personName = people.firstOrNull { it.id == selectedPersonId }?.displayName,
+                onClearPerson = { selectedPersonId = null },
+                onEditDocument = { editingDocument = it }, onDeleteDocument = { deletingDocument = it },
+                onEditImage = ::editImage, onShareImage = ::shareImage, onDeleteImage = { deletingFile = it }
+            )
+            VaultTab.FAMILY -> FamilyPage(
+                Modifier.padding(padding), people, documents, { showPersonDialog = true },
+                onSelectPerson = { person ->
+                    selectedPersonId = person.id
+                    selectedDocumentId = null
+                    tab = VaultTab.DOCUMENTS
+                }
+            )
             VaultTab.SETTINGS -> SettingsPage(
                 Modifier.padding(padding), status, biometricAvailable, biometricEnrolled,
                 onEnableBiometric = {
@@ -308,6 +384,46 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             }
         }
     }
+    editingDocument?.let { document ->
+        EditDocumentDialog(
+            document = document,
+            people = people,
+            enabled = database != null,
+            onDismiss = { editingDocument = null },
+            onSave = { updated ->
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val db = database ?: error("گاوصندوق قفل است")
+                            db.documents.update(updated)
+                        }
+                        editingDocument = null
+                        status = "تغییرات مدرک ذخیره شد."
+                    } catch (_: Exception) {
+                        status = "ویرایش مدرک انجام نشد."
+                    }
+                }
+            }
+        )
+    }
+    deletingDocument?.let { document ->
+        AlertDialog(
+            onDismissRequest = { deletingDocument = null },
+            title = { Text("حذف مدرک؟") },
+            text = { Text("«${document.title}» و تمام تصاویر و فایل‌های پیوست آن حذف می‌شوند. این کار قابل بازگشت نیست.") },
+            confirmButton = { TextButton(onClick = { removeDocument(document) }) { Text("حذف", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { deletingDocument = null }) { Text("انصراف") } }
+        )
+    }
+    deletingFile?.let { file ->
+        AlertDialog(
+            onDismissRequest = { deletingFile = null },
+            title = { Text("حذف تصویر؟") },
+            text = { Text("تصویر «${file.displayName}» برای همیشه از گاوصندوق حذف می‌شود.") },
+            confirmButton = { TextButton(onClick = { removeImage(file) }) { Text("حذف", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { deletingFile = null }) { Text("انصراف") } }
+        )
+    }
     if (showSearchDialog) {
         SearchDocumentsDialog(documents, files, globalSearchQuery, { globalSearchQuery = it }, { showSearchDialog = false }) { selectedId ->
             showSearchDialog = false
@@ -366,6 +482,11 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                                     ByteArrayInputStream(bytes).use { edit.encryptedStore.encrypt(edit.vaultSession, id, it) }
                                     val displayName = edit.displayName.substringBeforeLast('.', edit.displayName) + ".jpg"
                                     db.documentFiles.insert(DocumentFileEntity(id, edit.documentId, id, displayName, "image/jpeg", bytes.size.toLong(), System.currentTimeMillis()))
+                                    edit.replaceFileId?.let { oldId ->
+                                        val oldFile = files.firstOrNull { it.id == oldId }
+                                        db.documentFiles.delete(oldId)
+                                        oldFile?.let { edit.encryptedStore.delete(it.encryptedFileId) }
+                                    }
                                 } catch (failure: Exception) {
                                     edit.encryptedStore.delete(id)
                                     throw failure
