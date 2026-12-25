@@ -261,6 +261,9 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             try {
                 withContext(Dispatchers.IO) {
                     val db = database ?: error("گاوصندوق قفل است")
+                    documents.firstOrNull { it.id == file.documentId && it.coverFileId == file.id }?.let { document ->
+                        db.documents.update(document.copy(coverFileId = null, updatedAtEpochMillis = System.currentTimeMillis()))
+                    }
                     db.documentFiles.delete(file.id)
                     attachmentStore.delete(file.encryptedFileId)
                 }
