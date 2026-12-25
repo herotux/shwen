@@ -21,5 +21,6 @@ data class PersonEntity(
     val relationCode: String?,
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
-    val archivedAtEpochMillis: Long? = null
+    val archivedAtEpochMillis: Long? = null,
+    val profileImageEncryptedId: String? = null
 )
