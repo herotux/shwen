@@ -711,7 +711,7 @@ private fun DocumentsPage(
                     .joinToString(" ")
             )
             val queryMatches = normalizedQuery.isBlank() ||
-                normalizedQuery.split(Regex("\\s+")).filter(String::isNotBlank).all(searchable::contains)
+                normalizedQuery.split(Regex("\\s+")).filter(String::isNotBlank).all { token -> searchable.contains(token) }
             val ownerMatches = filters.ownerId == null || document.ownerPersonId == filters.ownerId
             val typeMatches = filters.typeId == null || document.documentTypeId == filters.typeId
             val categoryMatches = filters.categoryKey == null || type?.categoryKey == filters.categoryKey
@@ -741,7 +741,7 @@ private fun DocumentsPage(
         } else documents.sortedByDescending { it.createdAtEpochMillis }.take(5)
     }
     val favoriteDocuments = remember(documents) { documents.filter { it.isFavorite }.sortedByDescending { it.updatedAtEpochMillis }.take(6) }
-    val selectedDocument = selectedDocumentId?.let(documentById::get)
+    val selectedDocument = selectedDocumentId?.let { documentById[it] }
 
     if (selectedDocument != null) {
         Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
