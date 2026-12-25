@@ -1090,6 +1090,7 @@ private fun FavoriteDocumentTile(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DocumentFilterSheet(
     filters: DocumentLibraryFilters,
