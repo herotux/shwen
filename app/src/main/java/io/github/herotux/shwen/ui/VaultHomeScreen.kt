@@ -60,7 +60,7 @@ private data class PendingImageEdit(
     val displayName: String,
     val vaultSession: VaultSession,
     val encryptedStore: EncryptedAttachmentStore,
-    val replaceFileId: String? = null
+    val sourceFileId: String? = null
 )
 
 private enum class VaultTab(val title: String, val symbol: String) {
@@ -500,13 +500,9 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                                 newId = id
                                 try {
                                     ByteArrayInputStream(bytes).use { edit.encryptedStore.encrypt(edit.vaultSession, id, it) }
-                                    val displayName = edit.displayName.substringBeforeLast('.', edit.displayName) + ".jpg"
+                                    val baseName = edit.displayName.substringBeforeLast('.', edit.displayName)
+                                    val displayName = if (edit.sourceFileId == null) "$baseName.jpg" else "$baseName - ویرایش‌شده.jpg"
                                     db.documentFiles.insert(DocumentFileEntity(id, edit.documentId, id, displayName, "image/jpeg", bytes.size.toLong(), System.currentTimeMillis()))
-                                    edit.replaceFileId?.let { oldId ->
-                                        val oldFile = files.firstOrNull { it.id == oldId }
-                                        db.documentFiles.delete(oldId)
-                                        oldFile?.let { edit.encryptedStore.delete(it.encryptedFileId) }
-                                    }
                                 } catch (failure: Exception) {
                                     edit.encryptedStore.delete(id)
                                     throw failure
