@@ -741,6 +741,7 @@ private fun DocumentsPage(
     onSetCover: (DocumentEntity, DocumentFileEntity) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var resultKind by remember { mutableStateOf(SearchResultKind.ALL) }
     val recentSearches = remember { mutableStateListOf<String>() }
     var filters by remember { mutableStateOf(DocumentLibraryFilters()) }
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -1019,13 +1020,21 @@ private fun DocumentsPage(
                 EmptyState("هنوز مدرکی نداری", "مدارک هویتی و فایل‌های مهم را اینجا نگهداری کن.", "افزودن مدرک", onAdd)
             }
         } else if (isSearchingOrFiltering) {
+            if (normalizedQuery.isNotBlank()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    FilterChip(selected = resultKind == SearchResultKind.ALL, onClick = { resultKind = SearchResultKind.ALL }, label = { Text("همه") })
+                    FilterChip(selected = resultKind == SearchResultKind.DOCUMENTS, onClick = { resultKind = SearchResultKind.DOCUMENTS }, label = { Text("مدارک") })
+                    FilterChip(selected = resultKind == SearchResultKind.FIELDS, onClick = { resultKind = SearchResultKind.FIELDS }, label = { Text("فیلدها") })
+                    FilterChip(selected = resultKind == SearchResultKind.FILES, onClick = { resultKind = SearchResultKind.FILES }, label = { Text("فایل‌ها و تصاویر") })
+                }
+            }
             if (matchingDocuments.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     EmptyState("نتیجه‌ای پیدا نشد", "عبارت جست‌وجو یا فیلترها را تغییر بده.", "پاک‌کردن فیلترها") { searchQuery = ""; filters = DocumentLibraryFilters() }
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
-                    if (matchingFiles.isNotEmpty()) {
+                    if ((resultKind == SearchResultKind.ALL || resultKind == SearchResultKind.FILES) && matchingFiles.isNotEmpty()) {
                         item { LibrarySectionHeader("فایل‌ها و تصاویر", "${matchingFiles.size} پیوست منطبق با جست‌وجو") }
                         items(matchingFiles, key = { "file-${it.id}" }) { file ->
                             val parent = documentById[file.documentId]
@@ -1042,7 +1051,7 @@ private fun DocumentsPage(
                             }
                         }
                     }
-                    if (matchingCustomFields.isNotEmpty()) {
+                    if ((resultKind == SearchResultKind.ALL || resultKind == SearchResultKind.FIELDS) && matchingCustomFields.isNotEmpty()) {
                         item {
                             LibrarySectionHeader("فیلدهای سفارشی", "${matchingCustomFields.size} فیلد منطبق با جست‌وجو")
                         }
@@ -1078,10 +1087,11 @@ private fun DocumentsPage(
                         }
                         item { HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant) }
                     }
-                    item {
-                        LibrarySectionHeader("مدارک مرتبط", "${sortedMatchingDocuments.size} مدرک منطبق با جست‌وجو و فیلترها")
-                    }
-                    items(sortedMatchingDocuments, key = { it.id }) { document ->
+                    if (resultKind == SearchResultKind.ALL || resultKind == SearchResultKind.DOCUMENTS) {
+                        item {
+                            LibrarySectionHeader("مدارک مرتبط", "${sortedMatchingDocuments.size} مدرک منطبق با جست‌وجو و فیلترها")
+                        }
+                        items(sortedMatchingDocuments, key = { it.id }) { document ->
                         DocumentLibraryRow(
                             document, filesByDocument[document.id].orEmpty(),
                             peopleById[document.ownerPersonId]?.displayName,
@@ -1090,6 +1100,7 @@ private fun DocumentsPage(
                             onClick = { onSelectDocument(document) },
                             onToggleFavorite = { onToggleFavorite(document) }
                         )
+                        }
                     }
                 }
             }
@@ -1151,6 +1162,7 @@ private fun DocumentsPage(
 
 private enum class DocumentExpiryFilter { ALL, EXPIRED, EXPIRING_SOON, VALID }
 private enum class DocumentSort { RECENTLY_UPDATED, TITLE, EXPIRY }
+private enum class SearchResultKind { ALL, DOCUMENTS, FIELDS, FILES }
 
 private data class DocumentLibraryFilters(
     val ownerId: String? = null,
