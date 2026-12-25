@@ -67,7 +67,6 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.sqlite)
     implementation("net.zetetic:sqlcipher-android:4.22.0@aar")
-    implementation("org.opencv:opencv:4.11.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.biometric)
