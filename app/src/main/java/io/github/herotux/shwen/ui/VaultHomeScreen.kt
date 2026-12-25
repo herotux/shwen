@@ -1,6 +1,8 @@
 package io.github.herotux.shwen.ui
 
 import android.net.Uri
+import android.content.Intent
+import androidx.core.content.FileProvider
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -57,7 +59,8 @@ private data class PendingImageEdit(
     val documentId: String,
     val displayName: String,
     val vaultSession: VaultSession,
-    val encryptedStore: EncryptedAttachmentStore
+    val encryptedStore: EncryptedAttachmentStore,
+    val replaceFileId: String? = null
 )
 
 private enum class VaultTab(val title: String, val symbol: String) {
@@ -83,6 +86,10 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var showSearchDialog by remember { mutableStateOf(false) }
     var globalSearchQuery by remember { mutableStateOf("") }
     var selectedDocumentId by remember { mutableStateOf<String?>(null) }
+    var selectedPersonId by remember { mutableStateOf<String?>(null) }
+    var editingDocument by remember { mutableStateOf<DocumentEntity?>(null) }
+    var deletingDocument by remember { mutableStateOf<DocumentEntity?>(null) }
+    var deletingFile by remember { mutableStateOf<DocumentFileEntity?>(null) }
     var viewerFileId by remember { mutableStateOf<String?>(null) }
     var biometricAvailable by remember { mutableStateOf(false) }
     var biometricEnrolled by remember { mutableStateOf(false) }
@@ -154,7 +161,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                     try {
                         val bitmap = withContext(Dispatchers.IO) { decodeDocumentImage(uri, context) }
                             ?: error("تصویر قابل خواندن نیست")
-                        pendingImageEdit = PendingImageEdit(bitmap, documentId, name, session, attachmentStore)
+                        pendingImageEdit = PendingImageEdit(bitmap, documentId, name, session, attachmentStore, null)
                     } catch (_: Exception) {
                         status = "بازکردن تصویر برای ویرایش انجام نشد."
                     }
