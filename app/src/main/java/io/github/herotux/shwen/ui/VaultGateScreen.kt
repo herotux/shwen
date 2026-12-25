@@ -72,11 +72,66 @@ fun VaultGateScreen() {
     var busy by remember { mutableStateOf(false) }
     var biometricAvailable by remember { mutableStateOf(false) }
     var biometricEnrolled by remember { mutableStateOf(biometricStore.isEnrolled()) }
+    var autoBiometricAttempted by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         biometricAvailable = BiometricManager.from(context).canAuthenticate(
             BiometricManager.Authenticators.BIOMETRIC_STRONG
         ) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    LaunchedEffect(initialized, biometricEnrolled, biometricAvailable, session, activity) {
+        if (session != null) {
+            autoBiometricAttempted = false
+            return@LaunchedEffect
+        }
+        if (!initialized || !biometricEnrolled || !biometricAvailable || activity == null || autoBiometricAttempted) {
+            return@LaunchedEffect
+        }
+        autoBiometricAttempted = true
+        var unlockRequest: io.github.herotux.shwen.security.BiometricUnlockRequest? = null
+        try {
+            val request = biometricStore.prepareUnlock()
+            unlockRequest = request
+            val prompt = BiometricPrompt(
+                activity,
+                ContextCompat.getMainExecutor(context),
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        try {
+                            session = request.complete()
+                            error = null
+                        } catch (_: Exception) {
+                            biometricStore.clearEnrollment()
+                            biometricEnrolled = false
+                            error = "ورود زیست‌سنجی معتبر نبود؛ با رمز اصلی وارد شوید."
+                        }
+                    }
+
+                    override fun onAuthenticationError(code: Int, message: CharSequence) {
+                        unlockRequest?.close()
+                        error = "ورود با اثر انگشت انجام نشد؛ می‌توانید رمز اصلی را وارد کنید."
+                    }
+                }
+            )
+            prompt.authenticate(
+                BiometricPrompt.PromptInfo.Builder()
+                    .setTitle("بازکردن گاوصندوق")
+                    .setSubtitle("برای ورود، اثر انگشت خود را تأیید کنید")
+                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                    .setNegativeButtonText("استفاده از رمز اصلی")
+                    .build(),
+                BiometricPrompt.CryptoObject(request.cipher)
+            )
+        } catch (_: BiometricEnrollmentInvalidatedException) {
+            unlockRequest?.close()
+            biometricStore.clearEnrollment()
+            biometricEnrolled = false
+            error = "اطلاعات زیست‌سنجی دستگاه تغییر کرده است؛ با رمز اصلی وارد شوید."
+        } catch (_: Exception) {
+            unlockRequest?.close()
+            error = "ورود با اثر انگشت در دسترس نیست؛ با رمز اصلی وارد شوید."
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
