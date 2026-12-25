@@ -232,7 +232,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         scope.launch {
             try {
                 shareEncryptedAttachment(context, session, attachmentStore, file)
-                status = "تصویر به اشتراک گذاشته شد."
+                status = "پنجره اشتراک‌گذاری تصویر باز شد."
             } catch (_: Exception) {
                 status = "اشتراک‌گذاری تصویر انجام نشد."
             }
