@@ -741,6 +741,7 @@ private fun DocumentsPage(
     onSetCover: (DocumentEntity, DocumentFileEntity) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    val recentSearches = remember { mutableStateListOf<String>() }
     var filters by remember { mutableStateOf(DocumentLibraryFilters()) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -936,7 +937,14 @@ private fun DocumentsPage(
                     if (searchQuery.isNotBlank()) IconButton(onClick = { searchQuery = "" }) { Text("×") }
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { })
+                keyboardActions = KeyboardActions(onSearch = {
+                    val query = searchQuery.trim()
+                    if (query.isNotBlank()) {
+                        recentSearches.remove(query)
+                        recentSearches.add(0, query)
+                        while (recentSearches.size > 6) recentSearches.removeAt(recentSearches.lastIndex)
+                    }
+                })
             )
             Box {
                 IconButton(onClick = { showSortMenu = true }) { Text("⇅", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
@@ -948,6 +956,15 @@ private fun DocumentsPage(
             }
             BadgedBox(badge = { if (activeFiltersCount > 0) Badge { Text(activeFiltersCount.toString()) } }) {
                 FilledTonalIconButton(onClick = { showFilterSheet = true }) { Text("☷", style = MaterialTheme.typography.titleLarge) }
+            }
+        }
+        if (searchQuery.isBlank() && recentSearches.isNotEmpty() && selectedDocumentId == null) {
+            Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("اخیر", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                recentSearches.take(4).forEach { query ->
+                    SuggestionChip(onClick = { searchQuery = query }, label = { Text(query, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                }
+                TextButton(onClick = { recentSearches.clear() }) { Text("پاک‌کردن") }
             }
         }
         if (activeFiltersCount > 0 || searchQuery.isNotBlank()) {
