@@ -6,10 +6,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.FileProvider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,9 +26,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.github.herotux.shwen.data.bank.BankCardRules
 import io.github.herotux.shwen.R
 import io.github.herotux.shwen.data.database.entity.BankCardEntity
@@ -66,92 +59,10 @@ fun PersonProfilePage(
     onDeleteField: (PersonFieldEntity) -> Unit,
     onAddBankCard: (BankCardEntity, File?) -> Unit,
     onDeleteBankCard: (BankCardEntity) -> Unit,
-    onCameraActivityStarted: () -> Unit,
-    onCameraActivityFinished: () -> Unit
 ) {
     val context = LocalContext.current
     var showFieldDialog by remember { mutableStateOf(false) }
     var showCardDialog by remember { mutableStateOf(false) }
-    var scannedCardNumber by remember { mutableStateOf("") }
-    var scannedIban by remember { mutableStateOf("") }
-    var scanStatus by remember { mutableStateOf<String?>(null) }
-    var scanUri by remember { mutableStateOf<Uri?>(null) }
-    var scanFile by remember { mutableStateOf<File?>(null) }
-    var scannedPhotoFile by remember { mutableStateOf<File?>(null) }
-
-    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
-        onCameraActivityFinished()
-        val uri = scanUri
-        if (saved && uri != null) {
-            try {
-                val image = InputImage.fromFilePath(context, uri)
-                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                recognizer.process(image)
-                    .addOnSuccessListener { result ->
-                        val text = result.text
-                        val normalizedText = text.map { ch ->
-                            when (ch) {
-                                in '۰'..'۹' -> ('0'.code + ch.code - '۰'.code).toChar()
-                                in '٠'..'٩' -> ('0'.code + ch.code - '٠'.code).toChar()
-                                else -> ch
-                            }
-                        }.joinToString("")
-                        val card = Regex("(?<!\\d)(?:\\d[ \\-]?){15}\\d(?!\\d)")
-                            .find(normalizedText)?.value?.let { BankCardRules.normalizeDigits(it).filter(Char::isDigit) }.orEmpty()
-                        val iban = Regex("(?i)IR[ \\-]*\\d(?:[ \\-]*\\d){23}")
-                            .find(normalizedText)?.value?.let { BankCardRules.normalizeIban(it) }.orEmpty()
-                        scannedCardNumber = card
-                        scannedIban = iban
-                        scanStatus = if (card.isNotBlank() || iban.isNotBlank()) {
-                            "اطلاعات از تصویر خوانده شد؛ قبل از ذخیره آن‌ها را بررسی کن."
-                        } else {
-                            "شماره کارت به‌طور خودکار پیدا نشد؛ اطلاعات را دستی وارد کن."
-                        }
-                        showCardDialog = true
-                        recognizer.close()
-                        scannedPhotoFile?.delete()
-                        scannedPhotoFile = scanFile
-                        scanFile = null
-                        scanUri = null
-                    }
-                    .addOnFailureListener {
-                        scanStatus = "خواندن تصویر ناموفق بود؛ اطلاعات را دستی وارد کن."
-                        recognizer.close()
-                        scannedPhotoFile?.delete()
-                        scannedPhotoFile = scanFile
-                        scanFile = null
-                        scanUri = null
-                        showCardDialog = true
-                    }
-            } catch (_: Exception) {
-                scanStatus = "بازکردن تصویر اسکن‌شده ناموفق بود."
-                scanFile?.delete()
-                scanFile = null
-                scanUri = null
-            }
-        } else {
-            scanFile?.delete()
-            scanFile = null
-            scanUri = null
-            scanStatus = "اسکن لغو شد."
-        }
-    }
-
-    fun startCardScan() {
-        try {
-            val scanDirectory = File(context.cacheDir, "shared-images").apply { mkdirs() }
-            val file = File.createTempFile("shwen-bank-card-", ".jpg", scanDirectory)
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            scanFile = file
-            scanUri = uri
-            onCameraActivityStarted()
-            cameraLauncher.launch(uri)
-        } catch (_: Exception) {
-            onCameraActivityFinished()
-            scanStatus = "بازکردن دوربین انجام نشد."
-        }
-    }
-
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
@@ -237,16 +148,8 @@ fun PersonProfilePage(
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { ProfileSectionHeader("کارت‌های بانکی", "شماره کارت، شبا و حساب این شخص") }
-                TextButton(onClick = {
-                    scannedCardNumber = ""
-                    scannedIban = ""
-                    showCardDialog = true
-                }) { Text("＋ افزودن") }
+                TextButton(onClick = { showCardDialog = true }) { Text("＋ افزودن") }
             }
-            OutlinedButton(onClick = ::startCardScan, modifier = Modifier.fillMaxWidth()) {
-                Text("▧  اسکن کارت بانکی با دوربین")
-            }
-            scanStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (bankCards.isEmpty()) Text("هنوز کارت بانکی ثبت نشده است.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         items(bankCards, key = { it.id }) { card ->
@@ -291,19 +194,16 @@ fun PersonProfilePage(
     if (showCardDialog) {
         BankCardDialog(
             person = person,
-            initialCardNumber = scannedCardNumber,
-            initialIban = scannedIban,
-            hasScannedPhoto = scannedPhotoFile != null,
-            onDismiss = { showCardDialog = false; scannedPhotoFile?.delete(); scannedPhotoFile = null },
-            onSave = { number, holder, iban, account, keepPhoto ->
+            initialCardNumber = "",
+            initialIban = "",
+            hasScannedPhoto = false,
+            onDismiss = { showCardDialog = false },
+            onSave = { number, holder, iban, account, _ ->
                 val bank = BankCardRules.detect(number, iban)
                 val now = System.currentTimeMillis()
-                onAddBankCard(BankCardEntity(UUID.randomUUID().toString(), person.id, bank.code, bank.name, BankCardRules.normalizeDigits(number).filter(Char::isDigit), holder.trim(), iban.trim().takeIf(String::isNotBlank)?.let(BankCardRules::normalizeIban), account.trim().takeIf(String::isNotBlank), now, now), scannedPhotoFile.takeIf { keepPhoto })
-                if (!keepPhoto) scannedPhotoFile?.delete()
-                scannedPhotoFile = null
+                onAddBankCard(BankCardEntity(UUID.randomUUID().toString(), person.id, bank.code, bank.name, BankCardRules.normalizeDigits(number).filter(Char::isDigit), holder.trim(), iban.trim().takeIf(String::isNotBlank)?.let(BankCardRules::normalizeIban), account.trim().takeIf(String::isNotBlank), now, now), null)
                 showCardDialog = false
-                scannedCardNumber = ""
-                scannedIban = ""
+            }
             }
         )
     }
