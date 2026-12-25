@@ -56,7 +56,7 @@ import io.github.herotux.shwen.security.VaultKeyManager
 import io.github.herotux.shwen.security.VaultSession
 
 @Composable
-fun VaultGateScreen() {
+fun VaultGateScreen(appearanceMode: String, onAppearanceModeChange: (String) -> Unit) {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
     val keyManager = remember(context) { VaultKeyManager(context.applicationContext) }
@@ -148,7 +148,7 @@ fun VaultGateScreen() {
     // The gate scrolls while locked. Once unlocked, VaultHomeScreen owns the
     // scrolling container; keeping this parent scrollable would nest two
     // vertical scrollables and measure the inner one with infinite height.
-    CompositionLocalProvider(LocalContentColor provides if (session == null) Color.White else MaterialTheme.colorScheme.onBackground) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -166,7 +166,7 @@ fun VaultGateScreen() {
             Text(
                 text = "SHWEN",
                 style = MaterialTheme.typography.displaySmall,
-                color = Color.White
+                color = MaterialTheme.colorScheme.primary
             )
             Spacer(Modifier.height(8.dp))
             Text("جای امن چیزهای مهم", style = MaterialTheme.typography.titleMedium)
@@ -179,7 +179,11 @@ fun VaultGateScreen() {
                 welcomeCompleted = true
             })
         } else if (session != null) {
-            VaultHomeScreen(session = checkNotNull(session)) {
+            VaultHomeScreen(
+                session = checkNotNull(session),
+                appearanceMode = appearanceMode,
+                onAppearanceModeChange = onAppearanceModeChange
+            ) {
                 session = null
             }
         } else {
@@ -201,7 +205,7 @@ fun VaultGateScreen() {
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = Color.White, unfocusedLabelColor = Color.LightGray, focusedBorderColor = Color.White, unfocusedBorderColor = Color.LightGray, cursorColor = Color.White)
+                colors = OutlinedTextFieldDefaults.colors()
             )
             if (!initialized) {
                 Spacer(Modifier.height(12.dp))
@@ -319,7 +323,7 @@ fun VaultGateScreen() {
                 "شوون آفلاین است. رمز اصلی را فراموش نکنید؛ ورود زیست‌سنجی جایگزین رمز بازیابی نیست.",
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Start,
-                color = Color.LightGray
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
