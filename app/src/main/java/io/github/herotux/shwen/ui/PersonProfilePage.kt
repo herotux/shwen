@@ -310,7 +310,7 @@ private fun BankCardVisual(card: BankCardEntity, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable { shareBankCard(context, card) },
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = color),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -339,15 +339,9 @@ private fun BankCardVisual(card: BankCardEntity, onDelete: () -> Unit) {
                         })
                         if (!card.iban.isNullOrBlank()) DropdownMenuItem(text = { Text("کپی شبا") }, onClick = { menu = false; copyBankValue(context, "شماره شبا", card.iban) })
                         if (!card.accountNumber.isNullOrBlank()) DropdownMenuItem(text = { Text("کپی شماره حساب") }, onClick = { menu = false; copyBankValue(context, "شماره حساب", card.accountNumber) })
-                        DropdownMenuItem(text = { Text("اشتراک‌گذاری اطلاعات") }, onClick = {
+                        DropdownMenuItem(text = { Text("اشتراک‌گذاری شماره کارت") }, onClick = {
                             menu = false
-                            val text = buildString {
-                                append("بانک: ${card.bankName}\nشماره کارت: ${card.cardNumber}\nصاحب کارت: ${card.holderName}")
-                                card.iban?.let { append("\nشماره شبا: $it") }
-                                card.accountNumber?.let { append("\nشماره حساب: $it") }
-                            }
-                            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
-                            context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری کارت بانکی"))
+                            shareBankCard(context, card)
                         })
                         DropdownMenuItem(text = { Text("حذف کارت", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
                     }
@@ -513,4 +507,13 @@ private fun bankLogoResource(code: String): Int? = when (code) {
     "omidbank" -> R.drawable.bank_logo_omidbank
     "wepod" -> R.drawable.bank_logo_wepod
     else -> null
+}
+
+private fun shareBankCard(context: Context, card: BankCardEntity) {
+    val text = "شماره کارت: ${card.cardNumber}\nصاحب کارت: ${card.holderName}"
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری شماره کارت"))
 }
