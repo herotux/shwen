@@ -611,24 +611,44 @@ private fun DashboardPage(
 }
 
 @Composable
-private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, files: List<DocumentFileEntity>, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onAdd: () -> Unit, onAttach: (String) -> Unit, selectedDocumentId: String?, onOpenImage: (String) -> Unit) {
+private fun DocumentsPage(
+    modifier: Modifier, documents: List<DocumentEntity>, files: List<DocumentFileEntity>,
+    session: VaultSession, attachmentStore: EncryptedAttachmentStore, onAdd: () -> Unit,
+    onAttach: (String) -> Unit, selectedDocumentId: String?, onOpenImage: (String) -> Unit,
+    personName: String?, onClearPerson: () -> Unit,
+    onEditDocument: (DocumentEntity) -> Unit, onDeleteDocument: (DocumentEntity) -> Unit,
+    onEditImage: (DocumentFileEntity) -> Unit, onShareImage: (DocumentFileEntity) -> Unit,
+    onDeleteImage: (DocumentFileEntity) -> Unit
+) {
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        PageHeader("مدارک", "همه اسناد و فایل‌های مهم شما")
+        PageHeader(if (personName == null) "مدارک" else "مدارک $personName", if (personName == null) "همه اسناد و فایل‌های مهم شما" else "مدارک ثبت‌شده به نام این عضو")
+        if (personName != null) TextButton(onClick = onClearPerson) { Text("نمایش همه مدارک") }
         if (documents.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyState("هنوز مدرکی نداری", "مدارک هویتی و فایل‌های مهم را اینجا نگهداری کن.", "افزودن مدرک", onAdd)
             }
         } else {
             selectedDocumentId?.let { id -> documents.firstOrNull { it.id == id }?.let { selected ->
-                SelectedDocumentPanel(selected, files.filter { it.documentId == selected.id }, session, attachmentStore, {}, onOpenImage)
+                SelectedDocumentPanel(selected, files.filter { it.documentId == selected.id }, session, attachmentStore, {}, onOpenImage, onEditImage, onShareImage, onDeleteImage)
             } }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item { Text("${documents.size} مدرک ثبت‌شده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(documents, key = { it.id }) { doc ->
                     val attached = files.filter { it.documentId == doc.id }
                     val cover = attached.firstOrNull { it.mimeType.startsWith("image/") }
+                    var actionsExpanded by remember(doc.id) { mutableStateOf(false) }
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(doc.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Box {
+                                    IconButton(onClick = { actionsExpanded = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
+                                    DropdownMenu(expanded = actionsExpanded, onDismissRequest = { actionsExpanded = false }) {
+                                        DropdownMenuItem(text = { Text("ویرایش مدرک") }, onClick = { actionsExpanded = false; onEditDocument(doc) })
+                                        DropdownMenuItem(text = { Text("حذف مدرک", color = MaterialTheme.colorScheme.error) }, onClick = { actionsExpanded = false; onDeleteDocument(doc) })
+                                    }
+                                }
+                            }
                             if (cover != null) {
                                 AttachmentImageThumbnail(
                                     cover, session, attachmentStore,
@@ -643,7 +663,7 @@ private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, f
                                 TextButton(onClick = { onAttach(doc.id) }) { ActionButtonText("افزودن فایل") }
                             }
                             DocumentTagRow(doc)
-                            AttachmentGallery(attached, session, attachmentStore, onOpenImage)
+                            AttachmentGallery(attached, session, attachmentStore, onOpenImage, onEditImage, onShareImage, onDeleteImage)
                         }
                     }
                 }
@@ -653,7 +673,7 @@ private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, f
 }
 
 @Composable
-private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, onAdd: () -> Unit) {
+private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, onAdd: () -> Unit, onSelectPerson: (PersonEntity) -> Unit) {
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         PageHeader("خانواده", "افرادی که مدارکشان در این گاوصندوق نگهداری می‌شود")
         if (people.isEmpty()) {
@@ -665,7 +685,7 @@ private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents
                 item { Text("${people.size} عضو خانواده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(people, key = { it.id }) { person ->
                     val count = documents.count { it.ownerPersonId == person.id }
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Card(modifier = Modifier.fillMaxWidth().clickable { onSelectPerson(person) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
                                 Text(person.displayName.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleLarge)
