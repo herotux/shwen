@@ -345,7 +345,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 modifier = Modifier.padding(padding), people = people, documents = documents, files = files, session = session, attachmentStore = attachmentStore, status = status,
                 onDocuments = { tab = VaultTab.DOCUMENTS }, onFamily = { tab = VaultTab.FAMILY },
                 onAddDocument = { showDocumentDialog = true }, onAddPerson = { showPersonDialog = true }, onLock = ::lockVault,
-                onSearch = { showSearchDialog = true }, onOpenImage = { viewerFileId = it }
+                onSearch = { showSearchDialog = true }, onOpenImage = { viewerFileId = it }, onMarkViewed = ::markDocumentViewed
             )
             VaultTab.DOCUMENTS -> DocumentsPage(
                 modifier = Modifier.padding(padding),
@@ -572,7 +572,7 @@ private fun DashboardPage(
     modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, files: List<DocumentFileEntity>,
     session: VaultSession, attachmentStore: EncryptedAttachmentStore,
     status: String, onDocuments: () -> Unit, onFamily: () -> Unit, onAddDocument: () -> Unit, onAddPerson: () -> Unit, onLock: () -> Unit,
-    onSearch: () -> Unit, onOpenImage: (String) -> Unit
+    onSearch: () -> Unit, onOpenImage: (String) -> Unit, onMarkViewed: (DocumentEntity) -> Unit
 ) {
     var selectedDeckDocumentId by remember { mutableStateOf<String?>(null) }
     val deckDocuments = remember(documents) { documents.sortedByDescending { it.updatedAtEpochMillis } }
@@ -647,7 +647,7 @@ private fun DashboardPage(
                         DocumentDeckCard(
                             doc, files.count { it.documentId == doc.id }, selectedDeckDocumentId == doc.id,
                             cover, session, attachmentStore,
-                            onSelect = { selectedDeckDocumentId = doc.id },
+                            onSelect = { selectedDeckDocumentId = doc.id; onMarkViewed(doc) },
                             onOpenImage = { cover?.let { onOpenImage(it.id) } }
                         )
                     }
@@ -703,7 +703,7 @@ private fun DocumentsPage(
             val searchable = normalizeDocumentSearchText(
                 listOfNotNull(
                     document.title, document.documentNumber, document.issuer, document.notes,
-                    document.tagsText, owner?.displayName, type?.displayName, type?.categoryKey,
+                    document.tagsText, owner?.displayName, owner?.relationCode, type?.displayName, type?.stableKey, type?.categoryKey,
                     document.issuedOnEpochDay?.let(ShwenPersianDate::formatEpochDay),
                     document.expiresOnEpochDay?.let(ShwenPersianDate::formatEpochDay)
                 ).plus(fields.flatMap { listOf(it.fieldKey, it.displayLabel, it.value) })
