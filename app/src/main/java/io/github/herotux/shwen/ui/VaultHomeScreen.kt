@@ -471,8 +471,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                     try {
                         withContext(Dispatchers.IO) {
                             val db = database ?: error("گاوصندوق قفل است")
-                            db.documents.update(updated)
-                            db.documents.replaceFields(updated.id, updatedFields)
+                            db.documents.updateWithFields(updated, updatedFields)
                         }
                         editingDocument = null
                         status = "تغییرات مدرک ذخیره شد."
