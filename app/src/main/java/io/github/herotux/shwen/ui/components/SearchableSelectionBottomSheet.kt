@@ -26,6 +26,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -33,7 +35,9 @@ import androidx.compose.ui.unit.dp
 data class SearchableSelectionOption(
     val value: String,
     val label: String,
-    val supportingText: String? = null
+    val supportingText: String? = null,
+    val icon: ImageVector? = null,
+    val tint: Color? = null
 )
 
 /** Searchable selector with optional caller-persisted custom values. */
@@ -87,6 +91,7 @@ fun SearchableSelectionBottomSheet(
                                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                option.icon?.let { Icon(it, contentDescription = null, tint = option.tint ?: MaterialTheme.colorScheme.onSurfaceVariant) }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(option.label, style = MaterialTheme.typography.bodyLarge)
                                     option.supportingText?.let {

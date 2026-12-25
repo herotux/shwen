@@ -202,8 +202,8 @@ private fun DocumentCategoryPicker(
         Text("دسته‌بندی: ${selected.label}")
     }
     if (expanded) {
-        val options = DOCUMENT_CATEGORIES.map { SearchableSelectionOption(it.key, it.label) } +
-            customCategories.map { SearchableSelectionOption(it.key, it.displayName, "دسته‌بندی شخصی") }
+        val options = DOCUMENT_CATEGORIES.map { SearchableSelectionOption(it.key, it.label, icon = it.icon, tint = it.color) } +
+            customCategories.map { SearchableSelectionOption(it.key, it.displayName, "دسته‌بندی شخصی", Icons.Outlined.Folder, Color(0xFF64748B)) }
         SearchableSelectionBottomSheet(
             title = "انتخاب دسته‌بندی",
             options = options,
