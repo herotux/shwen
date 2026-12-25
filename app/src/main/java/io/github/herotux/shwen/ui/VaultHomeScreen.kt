@@ -1245,6 +1245,8 @@ private fun DocumentsPage(
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(selectedDocument.title, style = MaterialTheme.typography.headlineSmall)
+                            Text("دسته‌بندی: ${documentCategoryLabel(selectedDocument.categoryKey)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            DocumentTagRow(selectedDocument)
                             Text(
                                 listOfNotNull(
                                     people.firstOrNull { it.id == selectedDocument.ownerPersonId }?.displayName,
@@ -1479,7 +1481,7 @@ private fun DocumentsPage(
                         DocumentLibraryRow(
                             document, filesByDocument[document.id].orEmpty(),
                             peopleById[document.ownerPersonId]?.displayName,
-                            typesById[document.documentTypeId]?.displayName,
+                            documentCategoryLabel(document.categoryKey),
                             session, attachmentStore,
                             onClick = { onSelectDocument(document) },
                             onToggleFavorite = { onToggleFavorite(document) }
