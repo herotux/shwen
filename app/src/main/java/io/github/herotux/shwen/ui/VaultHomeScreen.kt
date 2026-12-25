@@ -224,15 +224,27 @@ private fun DocumentTagEditor(
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 label = { Text("افزودن برچسب") },
+                prefix = { Text("#", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold) },
                 placeholder = { Text("مثلاً مهم یا نیازمند تمدید") }
             )
             FilledTonalButton(onClick = { addTag(input) }, enabled = input.isNotBlank()) { Text("افزودن") }
         }
         if (tags.isNotEmpty()) {
-            Text("برچسب‌های این مدرک", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("برچسب‌های انتخاب‌شده · برای حذف لمس کن", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 tags.forEach { tag ->
-                    InputChip(selected = true, onClick = { onTagsChange(tags.filterNot { it == tag }) }, label = { Text(tag) }, trailingIcon = { Text("×") })
+                    Surface(
+                        modifier = Modifier.clickable { onTagsChange(tags.filterNot { it == tag }) },
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f))
+                    ) {
+                        Row(Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("#$tag", color = MaterialTheme.colorScheme.onTertiaryContainer, style = MaterialTheme.typography.labelMedium)
+                            Spacer(Modifier.width(5.dp))
+                            Text("×", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         } else {
@@ -246,7 +258,7 @@ private fun DocumentTagEditor(
             Text("برچسب‌های پرکاربرد", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 available.forEach { candidate ->
-                    SuggestionChip(onClick = { addTag(candidate) }, label = { Text("#$candidate") })
+                    SuggestionChip(onClick = { addTag(candidate) }, label = { Text("#$candidate", color = MaterialTheme.colorScheme.tertiary) })
                 }
             }
         }
@@ -1319,8 +1331,8 @@ private fun DocumentsPage(
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(selectedDocument.title, style = MaterialTheme.typography.headlineSmall)
-                            Text("دسته‌بندی: ${documentCategoryLabel(selectedDocument.categoryKey)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            DocumentTagRow(selectedDocument)
+                            DocumentCategoryBadge(selectedDocument.categoryKey)
+                            DocumentTagBadges(decodeDocumentTags(selectedDocument.tagsText), maxVisible = 8)
                             Text(
                                 listOfNotNull(
                                     people.firstOrNull { it.id == selectedDocument.ownerPersonId }?.displayName,
@@ -1555,7 +1567,7 @@ private fun DocumentsPage(
                         DocumentLibraryRow(
                             document, filesByDocument[document.id].orEmpty(),
                             peopleById[document.ownerPersonId]?.displayName,
-                            documentCategoryLabel(document.categoryKey),
+                            typesById[document.documentTypeId]?.displayName,
                             session, attachmentStore,
                             onClick = { onSelectDocument(document) },
                             onToggleFavorite = { onToggleFavorite(document) }
@@ -1734,11 +1746,12 @@ private fun DocumentLibraryRow(
                     Modifier.size(72.dp, 88.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("▤", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(document.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                DocumentCategoryBadge(document.categoryKey, compact = true)
                 Text(
                     listOfNotNull(ownerName, typeName).joinToString(" · ").ifBlank { "مدرک شخصی" },
                     style = MaterialTheme.typography.bodySmall,
@@ -1753,12 +1766,8 @@ private fun DocumentLibraryRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${attachments.size} فایل", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    if (decodeDocumentTags(document.tagsText).isNotEmpty()) {
-                        Text("· ${decodeDocumentTags(document.tagsText).take(2).joinToString("، ")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    }
-                }
+                Text("${attachments.size} فایل", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                DocumentTagBadges(decodeDocumentTags(document.tagsText), maxVisible = 3, compact = true)
             }
             IconButton(onClick = onToggleFavorite) {
                 Text(if (document.isFavorite) "★" else "☆", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
@@ -1784,11 +1793,12 @@ private fun FavoriteDocumentTile(
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (cover != null) AttachmentImageThumbnail(cover, session, attachmentStore, width = 68.dp, height = 78.dp)
             else Box(Modifier.size(68.dp, 78.dp).background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
-                Text("▤", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineMedium)
+                Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(document.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("مدرک نشان‌شده", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                DocumentCategoryBadge(document.categoryKey, compact = true)
+                DocumentTagBadges(decodeDocumentTags(document.tagsText), maxVisible = 2, compact = true)
                 TextButton(onClick = onToggleFavorite, contentPadding = PaddingValues(0.dp)) { Text("برداشتن نشان") }
             }
         }
@@ -1836,7 +1846,13 @@ private fun DocumentFilterSheet(
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = filters.categoryKey == null, onClick = { onChange(filters.copy(categoryKey = null)) }, label = { Text("همه دسته‌ها") })
                 categories.forEach { category ->
-                    FilterChip(selected = filters.categoryKey == category, onClick = { onChange(filters.copy(categoryKey = if (filters.categoryKey == category) null else category)) }, label = { Text(documentCategoryLabel(category)) })
+                    val option = documentCategory(category)
+                    FilterChip(
+                        selected = filters.categoryKey == category,
+                        onClick = { onChange(filters.copy(categoryKey = if (filters.categoryKey == category) null else category)) },
+                        leadingIcon = { Icon(option.icon, contentDescription = null, tint = option.color, modifier = Modifier.size(16.dp)) },
+                        label = { Text(option.label) }
+                    )
                 }
             }
             Text("وضعیت تاریخ انقضا", style = MaterialTheme.typography.titleSmall)
@@ -2678,16 +2694,7 @@ private fun AttachmentImageThumbnail(
 
 @Composable
 private fun DocumentTagRow(document: DocumentEntity) {
-    val tags = decodeDocumentTags(document.tagsText)
-    if (tags.isNotEmpty()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            tags.take(4).forEach { tag ->
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Text(tag, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                }
-            }
-        }
-    }
+    DocumentTagBadges(decodeDocumentTags(document.tagsText), maxVisible = 8)
 }
 
 private fun encodeDocumentTags(tags: List<String>): String =
