@@ -1545,8 +1545,8 @@ private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDi
                 OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("عنوان مدرک") }, singleLine = true)
                 OutlinedTextField(number, { number = it }, modifier = Modifier.fillMaxWidth(), label = { Text("شماره مدرک (اختیاری)") }, singleLine = true)
                 OutlinedTextField(tagsInput, { tagsInput = it }, modifier = Modifier.fillMaxWidth(), label = { Text("برچسب‌ها") }, placeholder = { Text("مثلاً هویتی، شخصی، مهم") }, supportingText = { Text("برچسب‌ها را با ویرگول از هم جدا کن.") })
-                OutlinedTextField(issued, { issued = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تاریخ صدور (شمسی)") }, placeholder = { Text("۱۴۰۵/۰۱/۱۵") }, singleLine = true)
-                OutlinedTextField(expires, { expires = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تاریخ انقضا (شمسی)") }, placeholder = { Text("۱۴۰۸/۰۱/۱۵") }, singleLine = true)
+                ShwenJalaliDateField("تاریخ صدور", issued, { issued = it }, placeholder = "انتخاب تاریخ صدور")
+                ShwenJalaliDateField("تاریخ انقضا", expires, { expires = it }, placeholder = "انتخاب تاریخ انقضا")
                 dateError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Box {
                     OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
@@ -1617,8 +1617,8 @@ private fun EditDocumentDialog(
                         people.forEach { person -> DropdownMenuItem(text = { Text(person.displayName) }, onClick = { ownerId = person.id; menu = false }) }
                     }
                 }
-                OutlinedTextField(issued, { issued = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تاریخ صدور (شمسی)") }, placeholder = { Text("۱۴۰۵/۰۱/۱۵") }, singleLine = true)
-                OutlinedTextField(expires, { expires = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تاریخ انقضا (شمسی)") }, placeholder = { Text("۱۴۰۸/۰۱/۱۵") }, singleLine = true)
+                ShwenJalaliDateField("تاریخ صدور", issued, { issued = it }, placeholder = "انتخاب تاریخ صدور")
+                ShwenJalaliDateField("تاریخ انقضا", expires, { expires = it }, placeholder = "انتخاب تاریخ انقضا")
                 Text("تاریخ‌ها را به شکل سال/ماه/روز وارد کن؛ اعداد فارسی و لاتین پذیرفته می‌شوند.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
