@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/forms-bottom-sheet-standard, feature/forms-bottom-sheet-standard-no-scan]
   pull_request:
     branches: [main, feature/vault-gate-and-data-foundation, feature/encrypted-room-database, feature/vault-subkey-derivation, feature/sqlcipher-room-factory, feature/room-database-schema, feature/sqlcipher-room-verification, feature/encrypted-attachment-storage, feature/installable-vault-mvp, feature/premium-minimal-ui, feature/document-categories-tags, feature/document-categories-tags-no-scan]
   workflow_dispatch:
