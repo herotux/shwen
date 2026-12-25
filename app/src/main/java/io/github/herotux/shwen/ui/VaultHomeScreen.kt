@@ -688,7 +688,9 @@ private fun DocumentsPage(
     var showFilterSheet by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var sortBy by remember { mutableStateOf(DocumentSort.RECENTLY_UPDATED) }
-    BackHandler(enabled = selectedDocumentId != null) { onBackToList() }
+    BackHandler(enabled = selectedDocumentId != null || personName != null) {
+        if (selectedDocumentId != null) onBackToList() else onClearPerson()
+    }
 
     val normalizedQuery = normalizeDocumentSearchText(searchQuery)
     val today = remember { java.time.LocalDate.now().toEpochDay() }
@@ -837,7 +839,7 @@ private fun DocumentsPage(
                 PageHeader(if (personName == null) "مدارک" else "مدارک ${personName}", if (personName == null) "کتابخانه امن اسناد خانواده" else "مدارک ثبت‌شده به نام این عضو")
             }
             if (personName != null) {
-                TextButton(onClick = onClearPerson) { ActionButtonText("همه مدارک") }
+                TextButton(onClick = onClearPerson) { Text("→  همه مدارک") }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
