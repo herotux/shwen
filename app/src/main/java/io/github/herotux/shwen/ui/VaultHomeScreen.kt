@@ -111,7 +111,6 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     val currentDatabase by rememberUpdatedState(database)
     var pickerActive by remember { mutableStateOf(false) }
     val currentPickerActive by rememberUpdatedState(pickerActive)
-    val cameraActivityActive = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     var people by remember { mutableStateOf(emptyList<PersonEntity>()) }
     var documents by remember { mutableStateOf(emptyList<DocumentEntity>()) }
     var files by remember { mutableStateOf(emptyList<DocumentFileEntity>()) }
@@ -213,7 +212,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && !currentPickerActive && !cameraActivityActive.get() && !biometricPromptActive.get()) {
+            if (event == Lifecycle.Event.ON_STOP && !currentPickerActive && !biometricPromptActive.get()) {
                 if (currentDatabase != null) currentDatabase?.close() else session.close()
                 database = null
                 onLock()
@@ -553,8 +552,6 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                                 } finally { photoFile?.delete() }
                             }
                         },
-                        onCameraActivityStarted = { cameraActivityActive.set(true) },
-                        onCameraActivityFinished = { cameraActivityActive.set(false) },
                         onDeleteBankCard = { card ->
                             scope.launch {
                                 try {
