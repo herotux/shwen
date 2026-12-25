@@ -8,6 +8,21 @@ import java.util.Locale
  * Stored values remain Gregorian epoch days; only the UI uses Jalali dates.
  */
 object ShwenPersianDate {
+    fun jalaliMonthStartEpochDay(year: Int, month: Int): Long =
+        parseToEpochDay("$year/$month/1") ?: error("ماه شمسی نامعتبر است.")
+
+    fun jalaliMonthLength(year: Int, month: Int): Int {
+        require(month in 1..12)
+        val nextYear = if (month == 12) year + 1 else year
+        val nextMonth = if (month == 12) 1 else month + 1
+        return (jalaliMonthStartEpochDay(nextYear, nextMonth) - jalaliMonthStartEpochDay(year, month)).toInt()
+    }
+
+    fun formatJalaliDate(year: Int, month: Int, day: Int): String {
+        require(day in 1..jalaliMonthLength(year, month)) { "روز واردشده در این ماه شمسی وجود ندارد." }
+        return formatEpochDay(parseToEpochDay("$year/$month/$day"))
+    }
+
     fun formatEpochDay(epochDay: Long?): String {
         if (epochDay == null) return ""
         val date = LocalDate.ofEpochDay(epochDay)
