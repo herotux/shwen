@@ -59,8 +59,10 @@ fun PersonProfilePage(
     onOpenDocument: (DocumentEntity) -> Unit,
     onAddField: (PersonFieldEntity) -> Unit,
     onDeleteField: (PersonFieldEntity) -> Unit,
-    onAddBankCard: (BankCardEntity) -> Unit,
-    onDeleteBankCard: (BankCardEntity) -> Unit
+    onAddBankCard: (BankCardEntity, File?) -> Unit,
+    onDeleteBankCard: (BankCardEntity) -> Unit,
+    onCameraActivityStarted: () -> Unit,
+    onCameraActivityFinished: () -> Unit
 ) {
     val context = LocalContext.current
     var showFieldDialog by remember { mutableStateOf(false) }
@@ -70,8 +72,10 @@ fun PersonProfilePage(
     var scanStatus by remember { mutableStateOf<String?>(null) }
     var scanUri by remember { mutableStateOf<Uri?>(null) }
     var scanFile by remember { mutableStateOf<File?>(null) }
+    var scannedPhotoFile by remember { mutableStateOf<File?>(null) }
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        onCameraActivityFinished()
         val uri = scanUri
         if (saved && uri != null) {
             try {
@@ -100,7 +104,8 @@ fun PersonProfilePage(
                         }
                         showCardDialog = true
                         recognizer.close()
-                        scanFile?.delete()
+                        scannedPhotoFile?.delete()
+                        scannedPhotoFile = scanFile
                         scanFile = null
                         scanUri = null
                     }
@@ -132,8 +137,10 @@ fun PersonProfilePage(
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             scanFile = file
             scanUri = uri
+            onCameraActivityStarted()
             cameraLauncher.launch(uri)
         } catch (_: Exception) {
+            onCameraActivityFinished()
             scanStatus = "بازکردن دوربین انجام نشد."
         }
     }
@@ -279,11 +286,14 @@ fun PersonProfilePage(
             person = person,
             initialCardNumber = scannedCardNumber,
             initialIban = scannedIban,
-            onDismiss = { showCardDialog = false },
-            onSave = { number, holder, iban, account ->
+            hasScannedPhoto = scannedPhotoFile != null,
+            onDismiss = { showCardDialog = false; scannedPhotoFile?.delete(); scannedPhotoFile = null },
+            onSave = { number, holder, iban, account, keepPhoto ->
                 val bank = BankCardRules.detect(number, iban)
                 val now = System.currentTimeMillis()
-                onAddBankCard(BankCardEntity(UUID.randomUUID().toString(), person.id, bank.code, bank.name, BankCardRules.normalizeDigits(number).filter(Char::isDigit), holder.trim(), iban.trim().takeIf(String::isNotBlank)?.let(BankCardRules::normalizeIban), account.trim().takeIf(String::isNotBlank), now, now))
+                onAddBankCard(BankCardEntity(UUID.randomUUID().toString(), person.id, bank.code, bank.name, BankCardRules.normalizeDigits(number).filter(Char::isDigit), holder.trim(), iban.trim().takeIf(String::isNotBlank)?.let(BankCardRules::normalizeIban), account.trim().takeIf(String::isNotBlank), now, now), scannedPhotoFile.takeIf { keepPhoto })
+                if (!keepPhoto) scannedPhotoFile?.delete()
+                scannedPhotoFile = null
                 showCardDialog = false
                 scannedCardNumber = ""
                 scannedIban = ""
@@ -406,12 +416,14 @@ private fun BankCardDialog(
     initialCardNumber: String,
     initialIban: String,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String) -> Unit
+    hasScannedPhoto: Boolean,
+    onSave: (String, String, String, String, Boolean) -> Unit
 ) {
     var number by remember(initialCardNumber) { mutableStateOf(initialCardNumber) }
     var holder by remember(person.displayName) { mutableStateOf(person.displayName) }
     var iban by remember(initialIban) { mutableStateOf(initialIban) }
     var account by remember { mutableStateOf("") }
+    var keepPhoto by remember(hasScannedPhoto) { mutableStateOf(false) }
     val bank = BankCardRules.detect(number, iban)
     val cardValid = BankCardRules.isValidCardNumber(number)
     val ibanValid = iban.isBlank() || BankCardRules.isValidIranianIban(iban)
@@ -425,9 +437,13 @@ private fun BankCardDialog(
                 OutlinedTextField(holder, { holder = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام صاحب کارت") }, singleLine = true)
                 OutlinedTextField(iban, { iban = it }, modifier = Modifier.fillMaxWidth(), label = { Text("شماره شبا") }, singleLine = true, supportingText = { if (!ibanValid) Text("شماره شبا معتبر نیست.") })
                 OutlinedTextField(account, { account = it }, modifier = Modifier.fillMaxWidth(), label = { Text("شماره حساب") }, singleLine = true)
+                if (hasScannedPhoto) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = keepPhoto, onCheckedChange = { keepPhoto = it })
+                    Text("ذخیره تصویر کارت به‌صورت رمزگذاری‌شده")
+                }
             }
         },
-        confirmButton = { Button(enabled = cardValid && ibanValid && holder.isNotBlank(), onClick = { onSave(number, holder, iban, account) }) { Text("ذخیره کارت") } },
+        confirmButton = { Button(enabled = cardValid && ibanValid && holder.isNotBlank(), onClick = { onSave(number, holder, iban, account, keepPhoto) }) { Text("ذخیره کارت") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
 }
