@@ -26,7 +26,7 @@ import io.github.herotux.shwen.data.database.entity.PersonEntity
         DocumentFieldEntity::class,
         DocumentFileEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class ShwenDatabase : RoomDatabase() {
