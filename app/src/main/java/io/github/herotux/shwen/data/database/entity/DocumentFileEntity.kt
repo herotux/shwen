@@ -1,5 +1,6 @@
 package io.github.herotux.shwen.data.database.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -17,5 +18,7 @@ data class DocumentFileEntity(
     val displayName: String,
     val mimeType: String,
     val sizeBytes: Long,
-    val createdAtEpochMillis: Long
+    val createdAtEpochMillis: Long,
+    val imageNote: String? = null,
+    @ColumnInfo(defaultValue = "'[]'") val imageTagsText: String = "[]"
 )
