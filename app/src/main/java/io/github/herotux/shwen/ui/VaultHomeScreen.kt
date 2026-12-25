@@ -819,7 +819,8 @@ private fun DocumentsPage(
                 item {
                     SelectedDocumentPanel(
                         selectedDocument, files.filter { it.documentId == selectedDocument.id },
-                        session, attachmentStore, onBackToList, onOpenImage, onEditImage, onShareImage, onDeleteImage
+                        session, attachmentStore, onBackToList, onOpenImage, onEditImage, onShareImage, onDeleteImage,
+                        showMetadata = false
                     )
                 }
                 item {
@@ -1469,16 +1470,21 @@ private fun SelectedDocumentPanel(
     attachmentStore: EncryptedAttachmentStore, onOpenAll: () -> Unit, onOpenImage: (String) -> Unit,
     onEditImage: (DocumentFileEntity) -> Unit = {},
     onShareImage: (DocumentFileEntity) -> Unit = {},
-    onDeleteImage: (DocumentFileEntity) -> Unit = {}
+    onDeleteImage: (DocumentFileEntity) -> Unit = {},
+    showMetadata: Boolean = true
 ) {
     Card(modifier = Modifier.animateContentSize(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("مدرک انتخاب‌شده", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            Text(document.title, style = MaterialTheme.typography.headlineSmall)
-            if (!document.documentNumber.isNullOrBlank()) Text("شماره: " + document.documentNumber, style = MaterialTheme.typography.bodyMedium)
-            if (document.issuedOnEpochDay != null) Text("تاریخ صدور: ${ShwenPersianDate.formatEpochDay(document.issuedOnEpochDay)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (document.expiresOnEpochDay != null) Text("تاریخ انقضا: ${ShwenPersianDate.formatEpochDay(document.expiresOnEpochDay)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            DocumentTagRow(document)
+            if (showMetadata) {
+                Text("مدرک انتخاب‌شده", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(document.title, style = MaterialTheme.typography.headlineSmall)
+                if (!document.documentNumber.isNullOrBlank()) Text("شماره: " + document.documentNumber, style = MaterialTheme.typography.bodyMedium)
+                if (document.issuedOnEpochDay != null) Text("تاریخ صدور: ${ShwenPersianDate.formatEpochDay(document.issuedOnEpochDay)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (document.expiresOnEpochDay != null) Text("تاریخ انقضا: ${ShwenPersianDate.formatEpochDay(document.expiresOnEpochDay)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DocumentTagRow(document)
+            } else {
+                Text("فایل‌های مدرک", style = MaterialTheme.typography.titleSmall)
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text(if (files.isEmpty()) "هنوز فایلی برای این مدرک ثبت نشده." else "فایل‌های پیوست", style = MaterialTheme.typography.titleSmall)
             AttachmentGallery(files, session, attachmentStore, onOpenImage, onEditImage, onShareImage, onDeleteImage)
