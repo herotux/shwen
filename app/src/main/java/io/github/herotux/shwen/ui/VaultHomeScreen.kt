@@ -216,7 +216,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                         newEncryptedId = id
                         attachmentStore.encrypt(session, id, ByteArrayInputStream(output.toByteArray()))
                         db.people.update(person.copy(profileImageEncryptedId = id, updatedAtEpochMillis = System.currentTimeMillis()))
-                        person.profileImageEncryptedId?.let { oldId -> attachmentStore.delete(oldId) }
+                        person.profileImageEncryptedId?.let { oldId -> try { attachmentStore.delete(oldId) } catch (_: Exception) { } }
                     }
                     status = "تصویر پروفایل ذخیره شد."
                 } catch (_: Exception) {
@@ -1567,7 +1567,7 @@ private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item { Text("${people.size} عضو اشخاص", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text("${people.size} شخص", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(people, key = { it.id }) { person ->
                     val count = documents.count { it.ownerPersonId == person.id }
                     Card(modifier = Modifier.fillMaxWidth().clickable { onSelectPerson(person) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
