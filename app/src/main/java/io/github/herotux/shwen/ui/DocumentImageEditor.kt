@@ -41,6 +41,14 @@ fun DocumentImageEditor(
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var processingError by remember { mutableStateOf<String?>(null) }
 
+    // The editor owns the decoded source bitmap. Release it only after this
+    // dialog leaves composition, never from the parent's save/cancel callback.
+    DisposableEffect(bitmap) {
+        onDispose {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
     // Do not run native OpenCV as soon as a file is selected. Some devices
     // terminate the process while native image processing allocates its Mats.
     // Start with a safe full-frame selection; the user can adjust the corners.
