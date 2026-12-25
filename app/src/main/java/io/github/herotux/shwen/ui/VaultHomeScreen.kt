@@ -686,14 +686,17 @@ private fun DocumentsPage(
     val normalizedQuery = normalizeDocumentSearchText(searchQuery)
     val today = remember { java.time.LocalDate.now().toEpochDay() }
     val documentById = remember(documents) { documents.associateBy { it.id } }
+    val peopleById = remember(people) { people.associateBy { it.id } }
+    val typesById = remember(documentTypes) { documentTypes.associateBy { it.id } }
+    val filesByDocument = remember(files) { files.groupBy { it.documentId } }
     val activeFiltersCount = filters.activeCount()
     val matchingDocuments = remember(
         documents, files, people, documentTypes, documentFields, normalizedQuery, filters, today
     ) {
         documents.filter { document ->
-            val owner = people.firstOrNull { it.id == document.ownerPersonId }
-            val type = documentTypes.firstOrNull { it.id == document.documentTypeId }
-            val attachments = files.filter { it.documentId == document.id }
+            val owner = peopleById[document.ownerPersonId]
+            val type = typesById[document.documentTypeId]
+            val attachments = filesByDocument[document.id].orEmpty()
             val fields = documentFields[document.id].orEmpty()
             val searchable = normalizeDocumentSearchText(
                 listOfNotNull(
@@ -809,7 +812,7 @@ private fun DocumentsPage(
                 }
                 item {
                     SelectedDocumentPanel(
-                        selectedDocument, files.filter { it.documentId == selectedDocument.id },
+                        selectedDocument, filesByDocument[selectedDocument.id].orEmpty(),
                         session, attachmentStore, onBackToList, onOpenImage, onEditImage, onShareImage, onDeleteImage,
                         showMetadata = false
                     )
@@ -901,7 +904,7 @@ private fun DocumentsPage(
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(vertical = 2.dp)) {
                             items(favoriteDocuments, key = { it.id }) { document ->
                                 FavoriteDocumentTile(
-                                    document, files.firstOrNull { it.documentId == document.id && it.mimeType.startsWith("image/") },
+                                    document, filesByDocument[document.id].orEmpty().firstOrNull { it.mimeType.startsWith("image/") },
                                     session, attachmentStore,
                                     onClick = { onSelectDocument(document) },
                                     onToggleFavorite = { onToggleFavorite(document) }
