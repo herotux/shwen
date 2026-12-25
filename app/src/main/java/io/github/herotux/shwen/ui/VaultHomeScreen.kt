@@ -50,6 +50,8 @@ import io.github.herotux.shwen.data.database.entity.DocumentEntity
 import io.github.herotux.shwen.data.database.entity.DocumentFieldEntity
 import io.github.herotux.shwen.data.database.entity.DocumentFileEntity
 import io.github.herotux.shwen.data.database.entity.DocumentTypeEntity
+import io.github.herotux.shwen.data.database.entity.PersonFieldEntity
+import io.github.herotux.shwen.data.database.entity.BankCardEntity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -114,6 +116,8 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var files by remember { mutableStateOf(emptyList<DocumentFileEntity>()) }
     var documentTypes by remember { mutableStateOf(emptyList<DocumentTypeEntity>()) }
     var documentFields by remember { mutableStateOf(emptyMap<String, List<DocumentFieldEntity>>()) }
+    var personFields by remember { mutableStateOf(emptyMap<String, List<PersonFieldEntity>>()) }
+    var bankCardsByPerson by remember { mutableStateOf(emptyMap<String, List<BankCardEntity>>()) }
     var status by remember { mutableStateOf("در حال آماده‌سازی گاوصندوق…") }
     var tab by remember { mutableStateOf(VaultTab.HOME) }
     var showDocumentDialog by remember { mutableStateOf(false) }
@@ -123,6 +127,8 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var selectedFieldForActions by remember { mutableStateOf<DocumentFieldEntity?>(null) }
     var selectedDocumentId by remember { mutableStateOf<String?>(null) }
     var selectedPersonId by remember { mutableStateOf<String?>(null) }
+    var selectedPersonProfileId by remember { mutableStateOf<String?>(null) }
+    var editingPersonProfile by remember { mutableStateOf<PersonEntity?>(null) }
     var editingDocument by remember { mutableStateOf<DocumentEntity?>(null) }
     var deletingDocument by remember { mutableStateOf<DocumentEntity?>(null) }
     var deletingFile by remember { mutableStateOf<DocumentFileEntity?>(null) }
@@ -178,6 +184,29 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         val db = database ?: return@LaunchedEffect
         documentFields = withContext(Dispatchers.IO) {
             db.documents.fieldsForAllDocuments().groupBy { it.documentId }
+        }
+    }
+
+    LaunchedEffect(database, people) {
+        val db = database
+        if (db == null) {
+            personFields = emptyMap()
+            bankCardsByPerson = emptyMap()
+            return@LaunchedEffect
+        }
+        personFields = emptyMap()
+        bankCardsByPerson = emptyMap()
+        people.forEach { person ->
+            launch {
+                db.personFields.observeForPerson(person.id).collect { values ->
+                    personFields = personFields + (person.id to values)
+                }
+            }
+            launch {
+                db.bankCards.observeForPerson(person.id).collect { values ->
+                    bankCardsByPerson = bankCardsByPerson + (person.id to values)
+                }
+            }
         }
     }
 
@@ -460,15 +489,68 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                     }
                 }
             )
-            VaultTab.FAMILY -> FamilyPage(
-                Modifier.padding(padding), people, documents, session, attachmentStore, { showPersonDialog = true },
-                onPickProfile = ::pickProfilePhoto,
-                onSelectPerson = { person ->
-                    selectedPersonId = person.id
-                    selectedDocumentId = null
-                    tab = VaultTab.DOCUMENTS
+            VaultTab.FAMILY -> {
+                val profile = selectedPersonProfileId?.let { id -> people.firstOrNull { it.id == id } }
+                if (profile == null) {
+                    FamilyPage(
+                        Modifier.padding(padding), people, documents, session, attachmentStore, { showPersonDialog = true },
+                        onPickProfile = ::pickProfilePhoto,
+                        onSelectPerson = { person -> selectedPersonProfileId = person.id }
+                    )
+                } else {
+                    PersonProfilePage(
+                        modifier = Modifier.padding(padding),
+                        person = profile,
+                        documents = documents.filter { it.ownerPersonId == profile.id }.sortedByDescending { it.updatedAtEpochMillis },
+                        files = files,
+                        fields = personFields[profile.id].orEmpty(),
+                        bankCards = bankCardsByPerson[profile.id].orEmpty(),
+                        session = session,
+                        attachmentStore = attachmentStore,
+                        onBack = { selectedPersonProfileId = null },
+                        onEditProfile = { editingPersonProfile = profile },
+                        onPickPhoto = { pickProfilePhoto(profile.id) },
+                        onOpenDocument = { doc ->
+                            selectedPersonId = profile.id
+                            selectedPersonProfileId = null
+                            selectedDocumentId = doc.id
+                            tab = VaultTab.DOCUMENTS
+                            markDocumentViewed(doc)
+                        },
+                        onAddField = { field ->
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { database?.personFields?.insert(field) ?: error("گاوصندوق قفل است") }
+                                    status = "فیلد شخص ذخیره شد."
+                                } catch (_: Exception) { status = "ذخیره فیلد شخص انجام نشد؛ عنوان تکراری نباشد." }
+                            }
+                        },
+                        onDeleteField = { field ->
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { database?.personFields?.delete(field.id) ?: error("گاوصندوق قفل است") }
+                                } catch (_: Exception) { status = "حذف فیلد شخص انجام نشد." }
+                            }
+                        },
+                        onAddBankCard = { card ->
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { database?.bankCards?.insert(card) ?: error("گاوصندوق قفل است") }
+                                    status = "کارت بانکی ذخیره شد."
+                                } catch (_: Exception) { status = "ذخیره کارت بانکی انجام نشد." }
+                            }
+                        },
+                        onDeleteBankCard = { card ->
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { database?.bankCards?.delete(card.id) ?: error("گاوصندوق قفل است") }
+                                    status = "کارت بانکی حذف شد."
+                                } catch (_: Exception) { status = "حذف کارت بانکی انجام نشد." }
+                            }
+                        }
+                    )
                 }
-            )
+            }
             VaultTab.SETTINGS -> SettingsPage(
                 Modifier.padding(padding), status, biometricAvailable, biometricEnrolled,
                 onEnableBiometric = {
@@ -673,6 +755,26 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             }
         }
     }
+    editingPersonProfile?.let { person ->
+        EditPersonProfileDialog(
+            person = person,
+            onDismiss = { editingPersonProfile = null },
+            onSave = { updated ->
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            database?.people?.update(updated) ?: error("گاوصندوق قفل است")
+                        }
+                        editingPersonProfile = null
+                        status = "پروفایل شخص به‌روزرسانی شد."
+                    } catch (_: Exception) {
+                        status = "ذخیره پروفایل شخص انجام نشد."
+                    }
+                }
+            }
+        )
+    }
+
     viewerFileId?.let { imageId ->
         val documentId = files.firstOrNull { it.id == imageId }?.documentId
         DocumentImageViewer(
