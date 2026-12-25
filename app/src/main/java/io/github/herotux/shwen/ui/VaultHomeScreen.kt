@@ -886,9 +886,9 @@ private fun DocumentsPage(
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
                     items(sortedMatchingDocuments, key = { it.id }) { document ->
                         DocumentLibraryRow(
-                            document, files.filter { it.documentId == document.id },
-                            people.firstOrNull { it.id == document.ownerPersonId }?.displayName,
-                            documentTypes.firstOrNull { it.id == document.documentTypeId }?.displayName,
+                            document, filesByDocument[document.id].orEmpty(),
+                            peopleById[document.ownerPersonId]?.displayName,
+                            typesById[document.documentTypeId]?.displayName,
                             session, attachmentStore,
                             onClick = { onSelectDocument(document) },
                             onToggleFavorite = { onToggleFavorite(document) }
@@ -916,9 +916,9 @@ private fun DocumentsPage(
                 item { LibrarySectionHeader(if (recentDocuments.any { it.lastViewedAtEpochMillis != null }) "اخیراً بازشده" else "تازه اضافه‌شده", "آخرین مدارکی که به آن‌ها نیاز داشتی") }
                 items(recentDocuments, key = { "recent-${it.id}" }) { document ->
                     DocumentLibraryRow(
-                        document, files.filter { it.documentId == document.id },
-                        people.firstOrNull { it.id == document.ownerPersonId }?.displayName,
-                        documentTypes.firstOrNull { it.id == document.documentTypeId }?.displayName,
+                        document, filesByDocument[document.id].orEmpty(),
+                        peopleById[document.ownerPersonId]?.displayName,
+                        typesById[document.documentTypeId]?.displayName,
                         session, attachmentStore,
                         onClick = { onSelectDocument(document) },
                         onToggleFavorite = { onToggleFavorite(document) }
@@ -927,9 +927,9 @@ private fun DocumentsPage(
                 item { LibrarySectionHeader("همه مدارک", "${documents.size} مدرک") }
                 items(sortedAllDocuments, key = { "all-${it.id}" }) { document ->
                     DocumentLibraryRow(
-                        document, files.filter { it.documentId == document.id },
-                        people.firstOrNull { it.id == document.ownerPersonId }?.displayName,
-                        documentTypes.firstOrNull { it.id == document.documentTypeId }?.displayName,
+                        document, filesByDocument[document.id].orEmpty(),
+                        peopleById[document.ownerPersonId]?.displayName,
+                        typesById[document.documentTypeId]?.displayName,
                         session, attachmentStore,
                         onClick = { onSelectDocument(document) },
                         onToggleFavorite = { onToggleFavorite(document) }
