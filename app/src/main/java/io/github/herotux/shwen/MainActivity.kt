@@ -21,9 +21,26 @@ class MainActivity : FragmentActivity() {
             android.view.WindowManager.LayoutParams.FLAG_SECURE
         )
         setContent {
+            val preferences = remember {
+                getSharedPreferences("shwen_settings", MODE_PRIVATE)
+            }
+            var appearanceMode by remember {
+                mutableStateOf(preferences.getString("appearance_mode", "system") ?: "system")
+            }
+            val darkTheme = when (appearanceMode) {
+                "light" -> false
+                "dark" -> true
+                else -> isSystemInDarkTheme()
+            }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                ShwenTheme {
-                    VaultGateScreen()
+                ShwenTheme(darkTheme = darkTheme) {
+                    VaultGateScreen(
+                        appearanceMode = appearanceMode,
+                        onAppearanceModeChange = { mode ->
+                            appearanceMode = mode
+                            preferences.edit().putString("appearance_mode", mode).apply()
+                        }
+                    )
                 }
             }
         }
