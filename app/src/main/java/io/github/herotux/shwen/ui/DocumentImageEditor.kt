@@ -41,22 +41,12 @@ fun DocumentImageEditor(
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var processingError by remember { mutableStateOf<String?>(null) }
 
+    // Do not run native OpenCV as soon as a file is selected. Some devices
+    // terminate the process while native image processing allocates its Mats.
+    // Start with a safe full-frame selection; the user can adjust the corners.
     LaunchedEffect(bitmap) {
-        try {
-            val detected = withContext(Dispatchers.Default) {
-                CardImageProcessor.detectCorners(bitmap)
-            }
-            if (detected != null) {
-                corners = detected
-                autoStatus = "لبه‌های کارت پیدا شدند؛ اگر لازم بود گوشه‌ها را جابه‌جا کن."
-            } else {
-                corners = CardImageProcessor.fullFrame(bitmap)
-                autoStatus = "لبه کارت با اطمینان پیدا نشد؛ چهار گوشه را دستی تنظیم کن."
-            }
-        } catch (_: Exception) {
-            corners = CardImageProcessor.fullFrame(bitmap)
-            autoStatus = "تشخیص خودکار انجام نشد؛ چهار گوشه را دستی تنظیم کن."
-        }
+        corners = CardImageProcessor.fullFrame(bitmap)
+        autoStatus = "تصویر آماده است؛ در صورت نیاز گوشه‌های برش را دستی تنظیم کن."
     }
 
     LaunchedEffect(processing) {
@@ -77,7 +67,7 @@ fun DocumentImageEditor(
                 preview = result
                 processingError = null
             } catch (_: Exception) {
-                processingError = "ساخت پیش‌نمایش انجام نشد. گوشه‌ها را بررسی کن و دوباره تلاش کن."
+                processingError = "ساخت پیش‌نمایش انجام نشد؛ تصویر کوچک‌تر یا محدوده برش ساده‌تری انتخاب کن."
             } finally {
                 processing = false
             }
