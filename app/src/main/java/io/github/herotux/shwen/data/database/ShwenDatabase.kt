@@ -6,11 +6,15 @@ import io.github.herotux.shwen.data.database.dao.DocumentDao
 import io.github.herotux.shwen.data.database.dao.DocumentTypeDao
 import io.github.herotux.shwen.data.database.dao.DocumentFileDao
 import io.github.herotux.shwen.data.database.dao.PersonDao
+import io.github.herotux.shwen.data.database.dao.PersonFieldDao
+import io.github.herotux.shwen.data.database.dao.BankCardDao
 import io.github.herotux.shwen.data.database.entity.DocumentEntity
 import io.github.herotux.shwen.data.database.entity.DocumentFieldEntity
 import io.github.herotux.shwen.data.database.entity.DocumentTypeEntity
 import io.github.herotux.shwen.data.database.entity.DocumentFileEntity
 import io.github.herotux.shwen.data.database.entity.PersonEntity
+import io.github.herotux.shwen.data.database.entity.PersonFieldEntity
+import io.github.herotux.shwen.data.database.entity.BankCardEntity
 
 /**
  * First version of SHWEN's encrypted metadata database.
@@ -24,13 +28,17 @@ import io.github.herotux.shwen.data.database.entity.PersonEntity
         DocumentTypeEntity::class,
         DocumentEntity::class,
         DocumentFieldEntity::class,
-        DocumentFileEntity::class
+        DocumentFileEntity::class,
+        PersonFieldEntity::class,
+        BankCardEntity::class
     ],
-    version = 6,
+    version = 9,
     exportSchema = true
 )
 abstract class ShwenDatabase : RoomDatabase() {
     abstract fun personDao(): PersonDao
+    abstract fun personFieldDao(): PersonFieldDao
+    abstract fun bankCardDao(): BankCardDao
     abstract fun documentTypeDao(): DocumentTypeDao
     abstract fun documentDao(): DocumentDao
     abstract fun documentFileDao(): DocumentFileDao

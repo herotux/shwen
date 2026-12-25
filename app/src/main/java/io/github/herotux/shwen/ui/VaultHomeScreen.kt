@@ -1,6 +1,10 @@
 package io.github.herotux.shwen.ui
 
 import android.net.Uri
+import android.content.ClipboardManager
+import android.content.ClipData
+import android.content.Intent
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -46,6 +50,8 @@ import io.github.herotux.shwen.data.database.entity.DocumentEntity
 import io.github.herotux.shwen.data.database.entity.DocumentFieldEntity
 import io.github.herotux.shwen.data.database.entity.DocumentFileEntity
 import io.github.herotux.shwen.data.database.entity.DocumentTypeEntity
+import io.github.herotux.shwen.data.database.entity.PersonFieldEntity
+import io.github.herotux.shwen.data.database.entity.BankCardEntity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -92,9 +98,10 @@ private data class PendingImageEdit(
 )
 
 private enum class VaultTab(val title: String, val symbol: String) {
-    HOME("خانه", "⌂"), DOCUMENTS("مدارک", "▤"), FAMILY("خانواده", "♧"), SETTINGS("تنظیمات", "⚙")
+    HOME("خانه", "⌂"), DOCUMENTS("مدارک", "▤"), FAMILY("اشخاص", "♧"), SETTINGS("تنظیمات", "⚙")
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     val context = LocalContext.current
@@ -104,17 +111,25 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     val currentDatabase by rememberUpdatedState(database)
     var pickerActive by remember { mutableStateOf(false) }
     val currentPickerActive by rememberUpdatedState(pickerActive)
+    val cameraActivityActive = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     var people by remember { mutableStateOf(emptyList<PersonEntity>()) }
     var documents by remember { mutableStateOf(emptyList<DocumentEntity>()) }
     var files by remember { mutableStateOf(emptyList<DocumentFileEntity>()) }
     var documentTypes by remember { mutableStateOf(emptyList<DocumentTypeEntity>()) }
     var documentFields by remember { mutableStateOf(emptyMap<String, List<DocumentFieldEntity>>()) }
+    var personFields by remember { mutableStateOf(emptyMap<String, List<PersonFieldEntity>>()) }
+    var bankCardsByPerson by remember { mutableStateOf(emptyMap<String, List<BankCardEntity>>()) }
     var status by remember { mutableStateOf("در حال آماده‌سازی گاوصندوق…") }
     var tab by remember { mutableStateOf(VaultTab.HOME) }
     var showDocumentDialog by remember { mutableStateOf(false) }
     var showPersonDialog by remember { mutableStateOf(false) }
+    var addingContentDocumentId by remember { mutableStateOf<String?>(null) }
+    var addingCustomFieldDocumentId by remember { mutableStateOf<String?>(null) }
+    var selectedFieldForActions by remember { mutableStateOf<DocumentFieldEntity?>(null) }
     var selectedDocumentId by remember { mutableStateOf<String?>(null) }
     var selectedPersonId by remember { mutableStateOf<String?>(null) }
+    var selectedPersonProfileId by remember { mutableStateOf<String?>(null) }
+    var editingPersonProfile by remember { mutableStateOf<PersonEntity?>(null) }
     var editingDocument by remember { mutableStateOf<DocumentEntity?>(null) }
     var deletingDocument by remember { mutableStateOf<DocumentEntity?>(null) }
     var deletingFile by remember { mutableStateOf<DocumentFileEntity?>(null) }
@@ -126,6 +141,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     val biometricStore = remember(context) { BiometricVaultKeyStore(context.applicationContext) }
     val activity = context as? FragmentActivity
     var pendingDocumentId by remember { mutableStateOf<String?>(null) }
+    var pendingPersonId by remember { mutableStateOf<String?>(null) }
     var pendingImageEdit by remember { mutableStateOf<PendingImageEdit?>(null) }
     val attachmentStore = remember(context) {
         EncryptedAttachmentStore(
@@ -172,9 +188,32 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         }
     }
 
+    LaunchedEffect(database, people) {
+        val db = database
+        if (db == null) {
+            personFields = emptyMap()
+            bankCardsByPerson = emptyMap()
+            return@LaunchedEffect
+        }
+        personFields = emptyMap()
+        bankCardsByPerson = emptyMap()
+        people.forEach { person ->
+            launch {
+                db.personFields.observeForPerson(person.id).collect { values ->
+                    personFields = personFields + (person.id to values)
+                }
+            }
+            launch {
+                db.bankCards.observeForPerson(person.id).collect { values ->
+                    bankCardsByPerson = bankCardsByPerson + (person.id to values)
+                }
+            }
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && !currentPickerActive && !biometricPromptActive.get()) {
+            if (event == Lifecycle.Event.ON_STOP && !currentPickerActive && !cameraActivityActive.get() && !biometricPromptActive.get()) {
                 if (currentDatabase != null) currentDatabase?.close() else session.close()
                 database = null
                 onLock()
@@ -191,7 +230,31 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         pickerActive = false
         val documentId = pendingDocumentId
         pendingDocumentId = null
-        if (uri != null && documentId != null) {
+        val personId = pendingPersonId
+        pendingPersonId = null
+        if (uri != null && personId != null) {
+            val db = database
+            if (db != null) scope.launch {
+                var newEncryptedId: String? = null
+                try {
+                    withContext(Dispatchers.IO) {
+                        val person = db.people.findById(personId) ?: error("شخص پیدا نشد")
+                        val bitmap = decodeDocumentImage(uri, context) ?: error("تصویر قابل خواندن نیست")
+                        val output = ByteArrayOutputStream()
+                        check(bitmap.compress(Bitmap.CompressFormat.JPEG, 84, output)) { "فشرده‌سازی تصویر ناموفق بود" }
+                        val id = UUID.randomUUID().toString().replace("-", "")
+                        newEncryptedId = id
+                        attachmentStore.encrypt(session, id, ByteArrayInputStream(output.toByteArray()))
+                        db.people.update(person.copy(profileImageEncryptedId = id, updatedAtEpochMillis = System.currentTimeMillis()))
+                        person.profileImageEncryptedId?.let { oldId -> try { attachmentStore.delete(oldId) } catch (_: Exception) { } }
+                    }
+                    status = "تصویر پروفایل ذخیره شد."
+                } catch (_: Exception) {
+                    newEncryptedId?.let { id -> withContext(Dispatchers.IO) { attachmentStore.delete(id) } }
+                    status = "ذخیره تصویر پروفایل انجام نشد."
+                }
+            }
+        } else if (uri != null && documentId != null) {
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
             val name = uri.lastPathSegment?.substringAfterLast('/')?.take(120)?.takeIf { it.isNotBlank() } ?: "پیوست"
             if (mime.startsWith("image/")) {
@@ -228,6 +291,17 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+    fun pickProfilePhoto(personId: String) {
+        pendingPersonId = personId
+        pickerActive = true
+        try {
+            importLauncher.launch(arrayOf("image/*"))
+        } catch (_: Exception) {
+            pendingPersonId = null
+            pickerActive = false
+            status = "بازکردن انتخاب‌گر تصویر انجام نشد."
         }
     }
     fun pickFile(id: String) {
@@ -380,6 +454,22 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 session = session, attachmentStore = attachmentStore,
                 onAdd = { showDocumentDialog = true }, onAttach = ::pickFile,
                 selectedDocumentId = selectedDocumentId, onOpenImage = { viewerFileId = it },
+                onAddContent = { addingContentDocumentId = it },
+                onFieldActions = { selectedFieldForActions = it },
+                onCopyAllFields = { fields ->
+                    val all = fields.sortedBy { it.sortOrder }.joinToString("\n") { "${it.displayLabel.ifBlank { it.fieldKey }}: ${it.value}" }
+                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                        .setPrimaryClip(ClipData.newPlainText("فیلدهای مدرک", all))
+                    status = "همه فیلدها کپی شدند."
+                },
+                onShareAllFields = { fields ->
+                    val all = fields.sortedBy { it.sortOrder }.joinToString("\n") { "${it.displayLabel.ifBlank { it.fieldKey }}: ${it.value}" }
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, all)
+                    }
+                    context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری فیلدهای مدرک"))
+                },
                 personName = people.firstOrNull { it.id == selectedPersonId }?.displayName,
                 onClearPerson = { selectedPersonId = null },
                 onSelectDocument = { doc -> selectedDocumentId = doc.id; markDocumentViewed(doc) },
@@ -400,14 +490,85 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                     }
                 }
             )
-            VaultTab.FAMILY -> FamilyPage(
-                Modifier.padding(padding), people, documents, { showPersonDialog = true },
-                onSelectPerson = { person ->
-                    selectedPersonId = person.id
-                    selectedDocumentId = null
-                    tab = VaultTab.DOCUMENTS
+            VaultTab.FAMILY -> {
+                val profile = selectedPersonProfileId?.let { id -> people.firstOrNull { it.id == id } }
+                if (profile == null) {
+                    FamilyPage(
+                        Modifier.padding(padding), people, documents, session, attachmentStore, { showPersonDialog = true },
+                        onPickProfile = ::pickProfilePhoto,
+                        onSelectPerson = { person -> selectedPersonProfileId = person.id }
+                    )
+                } else {
+                    PersonProfilePage(
+                        modifier = Modifier.padding(padding),
+                        person = profile,
+                        documents = documents.filter { it.ownerPersonId == profile.id }.sortedByDescending { it.updatedAtEpochMillis },
+                        files = files,
+                        fields = personFields[profile.id].orEmpty(),
+                        bankCards = bankCardsByPerson[profile.id].orEmpty(),
+                        session = session,
+                        attachmentStore = attachmentStore,
+                        onBack = { selectedPersonProfileId = null },
+                        onEditProfile = { editingPersonProfile = profile },
+                        onPickPhoto = { pickProfilePhoto(profile.id) },
+                        onOpenDocument = { doc ->
+                            selectedPersonId = profile.id
+                            selectedPersonProfileId = null
+                            selectedDocumentId = doc.id
+                            tab = VaultTab.DOCUMENTS
+                            markDocumentViewed(doc)
+                        },
+                        onAddField = { field ->
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { database?.personFields?.insert(field) ?: error("گاوصندوق قفل است") }
+                                    status = "فیلد شخص ذخیره شد."
+                                } catch (_: Exception) { status = "ذخیره فیلد شخص انجام نشد؛ عنوان تکراری نباشد." }
+                            }
+                        },
+                        onDeleteField = { field ->
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { database?.personFields?.delete(field.id) ?: error("گاوصندوق قفل است") }
+                                } catch (_: Exception) { status = "حذف فیلد شخص انجام نشد." }
+                            }
+                        },
+                        onAddBankCard = { card, photoFile ->
+                            scope.launch {
+                                var encryptedPhotoId: String? = null
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        val photoId = photoFile?.let {
+                                            UUID.randomUUID().toString().replace("-", "").also { id ->
+                                                encryptedPhotoId = id
+                                                java.io.FileInputStream(it).use { input -> attachmentStore.encrypt(session, id, input) }
+                                            }
+                                        }
+                                        database?.bankCards?.insert(card.copy(photoEncryptedId = photoId)) ?: error("گاوصندوق قفل است")
+                                    }
+                                    status = "کارت بانکی ذخیره شد."
+                                } catch (_: Exception) {
+                                    encryptedPhotoId?.let { id -> withContext(Dispatchers.IO) { attachmentStore.delete(id) } }
+                                    status = "ذخیره کارت بانکی انجام نشد."
+                                } finally { photoFile?.delete() }
+                            }
+                        },
+                        onCameraActivityStarted = { cameraActivityActive.set(true) },
+                        onCameraActivityFinished = { cameraActivityActive.set(false) },
+                        onDeleteBankCard = { card ->
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        database?.bankCards?.delete(card.id) ?: error("گاوصندوق قفل است")
+                                        card.photoEncryptedId?.let(attachmentStore::delete)
+                                    }
+                                    status = "کارت بانکی حذف شد."
+                                } catch (_: Exception) { status = "حذف کارت بانکی انجام نشد." }
+                            }
+                        }
+                    )
                 }
-            )
+            }
             VaultTab.SETTINGS -> SettingsPage(
                 Modifier.padding(padding), status, biometricAvailable, biometricEnrolled,
                 onEnableBiometric = {
@@ -464,6 +625,26 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         }
     }
 
+    selectedFieldForActions?.let { field ->
+        ModalBottomSheet(onDismissRequest = { selectedFieldForActions = null }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(field.displayLabel.ifBlank { field.fieldKey }, style = MaterialTheme.typography.titleLarge)
+                Text(field.value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ListItem(headlineContent = { Text("کپی مقدار") }, leadingContent = { Text("▣") }, modifier = Modifier.clickable {
+                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(field.fieldKey, field.value))
+                    selectedFieldForActions = null
+                    status = "مقدار فیلد کپی شد."
+                })
+                ListItem(headlineContent = { Text("اشتراک‌گذاری فیلد") }, leadingContent = { Text("↗") }, modifier = Modifier.clickable {
+                    val value = "${field.displayLabel.ifBlank { field.fieldKey }}: ${field.value}"
+                    val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, value) }
+                    context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری فیلد"))
+                    selectedFieldForActions = null
+                })
+            }
+        }
+    }
+
     if (showDocumentDialog) {
         AddDocumentDialog(people, database != null, { showDocumentDialog = false }, initialOwnerId = selectedPersonId) { title, number, ownerId, tags, issuedDay, expiresDay ->
             val db = database
@@ -482,6 +663,40 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             }
         }
     }
+    addingContentDocumentId?.let { documentId ->
+        val target = documents.firstOrNull { it.id == documentId }
+        if (target != null) ModalBottomSheet(onDismissRequest = { addingContentDocumentId = null }) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("افزودن به مدرک", style = MaterialTheme.typography.titleLarge)
+                Text(target.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ListItem(headlineContent = { Text("افزودن تصویر یا فایل") }, supportingContent = { Text("انتخاب از حافظه و ذخیره رمزگذاری‌شده") }, leadingContent = { Text("▧") }, modifier = Modifier.clickable { addingContentDocumentId = null; pickFile(documentId) })
+                HorizontalDivider()
+                ListItem(headlineContent = { Text("افزودن فیلد سفارشی") }, supportingContent = { Text("ثبت شماره، تاریخ و اطلاعات اختصاصی") }, leadingContent = { Text("☷") }, modifier = Modifier.clickable { addingContentDocumentId = null; addingCustomFieldDocumentId = documentId })
+            }
+        }
+    }
+    addingCustomFieldDocumentId?.let { documentId ->
+        AddCustomFieldBottomSheet(
+            documentId = documentId,
+            existingFields = documentFields[documentId].orEmpty(),
+            onDismiss = { addingCustomFieldDocumentId = null },
+            onSave = { field ->
+                val target = documents.firstOrNull { it.id == documentId }
+                if (target != null) scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val db = database ?: error("گاوصندوق قفل است")
+                            db.documents.insertFields(listOf(field))
+                            db.documents.update(target.copy(updatedAtEpochMillis = System.currentTimeMillis()))
+                        }
+                        addingCustomFieldDocumentId = null
+                        status = "فیلد سفارشی اضافه شد."
+                    } catch (failure: Exception) { status = failure.message ?: "افزودن فیلد انجام نشد." }
+                }
+            }
+        )
+    }
+
     editingDocument?.let { document ->
         EditDocumentDialog(
             document = document,
@@ -548,16 +763,49 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 try {
                     withContext(Dispatchers.IO) {
                         val now = System.currentTimeMillis()
-                        db.people.insert(PersonEntity(UUID.randomUUID().toString(), name, null, now, now))
+                        val cleanName = name.trim().replace(Regex("\\s+"), " ")
+                        val firstName = cleanName.substringBefore(" ")
+                        val lastName = cleanName.substringAfter(" ", "")
+                        db.people.insert(
+                            PersonEntity(
+                                id = UUID.randomUUID().toString(),
+                                displayName = cleanName,
+                                relationCode = null,
+                                createdAtEpochMillis = now,
+                                updatedAtEpochMillis = now,
+                                firstName = firstName,
+                                lastName = lastName
+                            )
+                        )
                     }
-                    status = "عضو خانواده ثبت شد."
+                    status = "عضو اشخاص ثبت شد."
                     showPersonDialog = false
                 } catch (_: Exception) {
-                    status = "ثبت عضو خانواده انجام نشد."
+                    status = "ثبت عضو اشخاص انجام نشد."
                 }
             }
         }
     }
+    editingPersonProfile?.let { person ->
+        EditPersonProfileDialog(
+            person = person,
+            onDismiss = { editingPersonProfile = null },
+            onSave = { updated ->
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            database?.people?.update(updated) ?: error("گاوصندوق قفل است")
+                        }
+                        editingPersonProfile = null
+                        status = "پروفایل شخص به‌روزرسانی شد."
+                    } catch (_: Exception) {
+                        status = "ذخیره پروفایل شخص انجام نشد."
+                    }
+                }
+            }
+        )
+    }
+
     viewerFileId?.let { imageId ->
         val documentId = files.firstOrNull { it.id == imageId }?.documentId
         DocumentImageViewer(
@@ -665,11 +913,11 @@ private fun DashboardPage(
                         Text("گاوصندوق خصوصی شما", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.labelLarge)
                     }
                     Text("جای امن چیزهای مهم.", color = Color.White, style = MaterialTheme.typography.headlineMedium)
-                    Text("مدارک و فایل‌های خانواده، رمزگذاری‌شده و روی همین دستگاه.", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
+                    Text("مدارک و فایل‌های اشخاص، رمزگذاری‌شده و روی همین دستگاه.", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${documents.size} مدرک", color = Color.White, style = MaterialTheme.typography.labelMedium)
                         Text("•", color = Color(0xFFB69A6B))
-                        Text("${people.size} عضو خانواده", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                        Text("${people.size} شخص", color = Color.White, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -677,7 +925,7 @@ private fun DashboardPage(
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 SummaryCard("مدرک", documents.size.toString(), Modifier.weight(1f), onDocuments)
-                SummaryCard("خانواده", people.size.toString(), Modifier.weight(1f), onFamily)
+                SummaryCard("اشخاص", people.size.toString(), Modifier.weight(1f), onFamily)
                 SummaryCard("فایل", files.size.toString(), Modifier.weight(1f), onDocuments)
             }
         }
@@ -685,7 +933,7 @@ private fun DashboardPage(
             SectionHeading("دسترسی سریع", "کارهای پرکاربرد")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 QuickAction("＋", "ثبت مدرک", Modifier.weight(1f), onAddDocument)
-                QuickAction("♧", "افزودن عضو", Modifier.weight(1f), onAddPerson)
+                QuickAction("♧", "افزودن شخص", Modifier.weight(1f), onAddPerson)
             }
         }
         item {
@@ -731,6 +979,10 @@ private fun DocumentsPage(
     documentFields: Map<String, List<DocumentFieldEntity>>,
     session: VaultSession, attachmentStore: EncryptedAttachmentStore, onAdd: () -> Unit,
     onAttach: (String) -> Unit, selectedDocumentId: String?, onOpenImage: (String) -> Unit,
+    onAddContent: (String) -> Unit,
+    onFieldActions: (DocumentFieldEntity) -> Unit,
+    onCopyAllFields: (List<DocumentFieldEntity>) -> Unit,
+    onShareAllFields: (List<DocumentFieldEntity>) -> Unit,
     personName: String?, onClearPerson: () -> Unit,
     onSelectDocument: (DocumentEntity) -> Unit, onBackToList: () -> Unit,
     onToggleFavorite: (DocumentEntity) -> Unit,
@@ -741,6 +993,8 @@ private fun DocumentsPage(
     onSetCover: (DocumentEntity, DocumentFileEntity) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var resultKind by remember { mutableStateOf(SearchResultKind.ALL) }
+    val recentSearches = remember { mutableStateListOf<String>() }
     var filters by remember { mutableStateOf(DocumentLibraryFilters()) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -755,25 +1009,33 @@ private fun DocumentsPage(
     val peopleById = remember(people) { people.associateBy { it.id } }
     val typesById = remember(documentTypes) { documentTypes.associateBy { it.id } }
     val filesByDocument = remember(files) { files.groupBy { it.documentId } }
-    val activeFiltersCount = filters.activeCount()
-    val matchingDocuments = remember(
-        documents, files, people, documentTypes, documentFields, normalizedQuery, filters, today
-    ) {
-        documents.filter { document ->
+    val documentSearchIndex = remember(documents, files, peopleById, typesById, documentFields) {
+        documents.associate { document ->
             val owner = peopleById[document.ownerPersonId]
             val type = typesById[document.documentTypeId]
-            val attachments = filesByDocument[document.id].orEmpty()
             val fields = documentFields[document.id].orEmpty()
-            val searchable = normalizeDocumentSearchText(
+            val attachments = filesByDocument[document.id].orEmpty()
+            document.id to normalizeDocumentSearchText(
                 listOfNotNull(
-                    document.title, document.documentNumber, document.issuer, document.notes,
-                    document.tagsText, owner?.displayName, owner?.relationCode, type?.displayName, type?.stableKey, type?.categoryKey,
+                    document.title, document.documentNumber, document.issuer, document.notes, document.tagsText,
+                    owner?.displayName, owner?.relationCode, type?.displayName, type?.stableKey, type?.categoryKey,
                     document.issuedOnEpochDay?.let(ShwenPersianDate::formatEpochDay),
                     document.expiresOnEpochDay?.let(ShwenPersianDate::formatEpochDay)
                 ).plus(fields.flatMap { listOf(it.fieldKey, it.displayLabel, it.value) })
                     .plus(attachments.flatMap { listOf(it.displayName, it.mimeType, it.imageNote, it.imageTagsText) })
                     .joinToString(" ")
             )
+        }
+    }
+    val activeFiltersCount = filters.activeCount()
+    val matchingDocuments = remember(
+        documents, files, people, documentTypes, documentFields, documentSearchIndex, normalizedQuery, filters, today
+    ) {
+        documents.filter { document ->
+            val owner = peopleById[document.ownerPersonId]
+            val type = typesById[document.documentTypeId]
+            val attachments = filesByDocument[document.id].orEmpty()
+            val searchable = documentSearchIndex[document.id].orEmpty()
             val queryMatches = normalizedQuery.isBlank() ||
                 normalizedQuery.split(Regex("\\s+")).filter(String::isNotBlank).all { token -> searchable.contains(token) }
             val ownerMatches = filters.ownerId == null || document.ownerPersonId == filters.ownerId
@@ -798,6 +1060,33 @@ private fun DocumentsPage(
         }
     }
     val isSearchingOrFiltering = normalizedQuery.isNotBlank() || activeFiltersCount > 0
+    val searchTokens = remember(normalizedQuery) { normalizedQuery.split(Regex("\\s+")).filter(String::isNotBlank).distinct() }
+    val matchingFiles = remember(files, matchingDocuments, searchTokens) {
+        if (searchTokens.isEmpty()) emptyList() else {
+            val allowedIds = matchingDocuments.mapTo(hashSetOf()) { it.id }
+            files.filter { file ->
+                val searchableFile = normalizeDocumentSearchText(
+                    listOf(file.displayName, file.mimeType, file.imageNote, file.imageTagsText).filterNotNull().joinToString(" ")
+                )
+                file.documentId in allowedIds && searchTokens.all { token -> searchableFile.contains(token) }
+            }
+        }
+    }
+    val matchingCustomFields = remember(matchingDocuments, documentFields, searchTokens) {
+        if (searchTokens.isEmpty()) emptyList()
+        else {
+            matchingDocuments.flatMap { document ->
+                documentFields[document.id].orEmpty()
+                    .filter { field ->
+                        val fieldText = normalizeDocumentSearchText(
+                            listOf(field.fieldKey, field.displayLabel, field.value).joinToString(" ")
+                        )
+                        searchTokens.all { token -> fieldText.contains(token) }
+                    }
+                    .map { field -> document to field }
+            }
+        }
+    }
     val sortedMatchingDocuments = remember(matchingDocuments, sortBy) {
         when (sortBy) {
             DocumentSort.RECENTLY_UPDATED -> matchingDocuments.sortedByDescending { it.updatedAtEpochMillis }
@@ -866,10 +1155,24 @@ private fun DocumentsPage(
                             if (selectedDocument.issuedOnEpochDay != null) Text("تاریخ صدور: ${ShwenPersianDate.formatEpochDay(selectedDocument.issuedOnEpochDay)}", style = MaterialTheme.typography.bodySmall)
                             if (selectedDocument.expiresOnEpochDay != null) Text("تاریخ انقضا: ${ShwenPersianDate.formatEpochDay(selectedDocument.expiresOnEpochDay)}", style = MaterialTheme.typography.bodySmall)
                             DocumentTagRow(selectedDocument)
-                            documentFields[selectedDocument.id].orEmpty().forEach { field ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(field.displayLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(field.value, style = MaterialTheme.typography.bodySmall)
+                            val visibleFields = documentFields[selectedDocument.id].orEmpty().sortedBy { it.sortOrder }
+                            if (visibleFields.isNotEmpty()) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("اطلاعات اختصاصی", style = MaterialTheme.typography.titleMedium)
+                                        Text("${visibleFields.size} فیلد ثبت‌شده", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    TextButton(onClick = { onCopyAllFields(visibleFields) }) { Text("کپی همه") }
+                                    TextButton(onClick = { onShareAllFields(visibleFields) }) { Text("اشتراک") }
+                                }
+                                visibleFields.forEach { field ->
+                                    Card(Modifier.fillMaxWidth().clickable { onFieldActions(field) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large) {
+                                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(field.displayLabel.ifBlank { field.fieldKey }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(field.value, style = MaterialTheme.typography.bodyLarge)
+                                        }
+                                    }
                                 }
                             }
                             if (!selectedDocument.notes.isNullOrBlank()) Text(selectedDocument.notes, style = MaterialTheme.typography.bodySmall)
@@ -888,8 +1191,8 @@ private fun DocumentsPage(
                 }
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = { onAttach(selectedDocument.id) }, modifier = Modifier.weight(1f)) { ActionButtonText("افزودن فایل") }
-                        Button(onClick = { onEditDocument(selectedDocument) }, modifier = Modifier.weight(1f)) { ActionButtonText("ویرایش مدرک") }
+                        Button(onClick = { onAddContent(selectedDocument.id) }, modifier = Modifier.weight(1f)) { ActionButtonText("＋ افزودن") }
+                        OutlinedButton(onClick = { onEditDocument(selectedDocument) }, modifier = Modifier.weight(1f)) { ActionButtonText("ویرایش مدرک") }
                     }
                 }
             }
@@ -900,10 +1203,13 @@ private fun DocumentsPage(
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                PageHeader(if (personName == null) "مدارک" else "مدارک ${personName}", if (personName == null) "کتابخانه امن اسناد خانواده" else "مدارک ثبت‌شده به نام این عضو")
+                PageHeader(if (personName == null) "مدارک" else "مدارک ${personName}", if (personName == null) "کتابخانه امن اسناد اشخاص" else "مدارک ثبت‌شده به نام این عضو")
             }
             if (personName != null) {
-                TextButton(onClick = onClearPerson) { Text("→  همه مدارک") }
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = onAdd) { Text("＋ افزودن مدرک") }
+                    TextButton(onClick = onClearPerson) { Text("→  همه مدارک") }
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -920,7 +1226,14 @@ private fun DocumentsPage(
                     if (searchQuery.isNotBlank()) IconButton(onClick = { searchQuery = "" }) { Text("×") }
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { })
+                keyboardActions = KeyboardActions(onSearch = {
+                    val query = searchQuery.trim()
+                    if (query.isNotBlank()) {
+                        recentSearches.remove(query)
+                        recentSearches.add(0, query)
+                        while (recentSearches.size > 6) recentSearches.removeAt(recentSearches.lastIndex)
+                    }
+                })
             )
             Box {
                 IconButton(onClick = { showSortMenu = true }) { Text("⇅", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
@@ -932,6 +1245,15 @@ private fun DocumentsPage(
             }
             BadgedBox(badge = { if (activeFiltersCount > 0) Badge { Text(activeFiltersCount.toString()) } }) {
                 FilledTonalIconButton(onClick = { showFilterSheet = true }) { Text("☷", style = MaterialTheme.typography.titleLarge) }
+            }
+        }
+        if (searchQuery.isBlank() && recentSearches.isNotEmpty() && selectedDocumentId == null) {
+            Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("اخیر", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                recentSearches.take(4).forEach { query ->
+                    SuggestionChip(onClick = { searchQuery = query }, label = { Text(query, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                }
+                TextButton(onClick = { recentSearches.clear() }) { Text("پاک‌کردن") }
             }
         }
         if (activeFiltersCount > 0 || searchQuery.isNotBlank()) {
@@ -978,13 +1300,79 @@ private fun DocumentsPage(
                 EmptyState("هنوز مدرکی نداری", "مدارک هویتی و فایل‌های مهم را اینجا نگهداری کن.", "افزودن مدرک", onAdd)
             }
         } else if (isSearchingOrFiltering) {
-            if (matchingDocuments.isEmpty()) {
+            if (normalizedQuery.isNotBlank()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    FilterChip(selected = resultKind == SearchResultKind.ALL, onClick = { resultKind = SearchResultKind.ALL }, label = { Text("همه") })
+                    FilterChip(selected = resultKind == SearchResultKind.DOCUMENTS, onClick = { resultKind = SearchResultKind.DOCUMENTS }, label = { Text("مدارک") })
+                    FilterChip(selected = resultKind == SearchResultKind.FIELDS, onClick = { resultKind = SearchResultKind.FIELDS }, label = { Text("فیلدها") })
+                    FilterChip(selected = resultKind == SearchResultKind.FILES, onClick = { resultKind = SearchResultKind.FILES }, label = { Text("فایل‌ها و تصاویر") })
+                }
+            }
+            if (matchingDocuments.isEmpty() || (resultKind == SearchResultKind.FILES && matchingFiles.isEmpty()) || (resultKind == SearchResultKind.FIELDS && matchingCustomFields.isEmpty())) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     EmptyState("نتیجه‌ای پیدا نشد", "عبارت جست‌وجو یا فیلترها را تغییر بده.", "پاک‌کردن فیلترها") { searchQuery = ""; filters = DocumentLibraryFilters() }
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
-                    items(sortedMatchingDocuments, key = { it.id }) { document ->
+                    if ((resultKind == SearchResultKind.ALL || resultKind == SearchResultKind.FILES) && matchingFiles.isNotEmpty()) {
+                        item { LibrarySectionHeader("فایل‌ها و تصاویر", "${matchingFiles.size} پیوست منطبق با جست‌وجو") }
+                        items(matchingFiles, key = { "file-${it.id}" }) { file ->
+                            val parent = documentById[file.documentId]
+                            if (parent != null) Card(modifier = Modifier.fillMaxWidth().clickable { onSelectDocument(parent) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                                Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                                    Text(if (file.mimeType.startsWith("image/")) "▧" else "▤", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        SearchHighlightText(file.displayName, searchTokens, style = MaterialTheme.typography.titleSmall)
+                                        Text(parent.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (!file.imageNote.isNullOrBlank()) Text(file.imageNote!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                    }
+                                    Text("بازکردن", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                    if ((resultKind == SearchResultKind.ALL || resultKind == SearchResultKind.FIELDS) && matchingCustomFields.isNotEmpty()) {
+                        item {
+                            LibrarySectionHeader("فیلدهای سفارشی", "${matchingCustomFields.size} فیلد منطبق با جست‌وجو")
+                        }
+                        items(
+                            matchingCustomFields,
+                            key = { (document, field) -> "${document.id}:${field.id}" }
+                        ) { (document, field) ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable { onSelectDocument(document) },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f))
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        SearchHighlightText(
+                                            field.displayLabel.ifBlank { field.fieldKey },
+                                            searchTokens,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text("فیلد سفارشی", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    SearchHighlightText(field.value, searchTokens, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    SearchHighlightText(document.title, searchTokens, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("مالک: " + (peopleById[document.ownerPersonId]?.displayName ?: "بدون مالک مشخص"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        item { HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant) }
+                    }
+                    if (resultKind == SearchResultKind.ALL || resultKind == SearchResultKind.DOCUMENTS) {
+                        item {
+                            LibrarySectionHeader("مدارک مرتبط", "${sortedMatchingDocuments.size} مدرک منطبق با جست‌وجو و فیلترها")
+                        }
+                        items(sortedMatchingDocuments, key = { it.id }) { document ->
                         DocumentLibraryRow(
                             document, filesByDocument[document.id].orEmpty(),
                             peopleById[document.ownerPersonId]?.displayName,
@@ -993,6 +1381,7 @@ private fun DocumentsPage(
                             onClick = { onSelectDocument(document) },
                             onToggleFavorite = { onToggleFavorite(document) }
                         )
+                        }
                     }
                 }
             }
@@ -1054,6 +1443,7 @@ private fun DocumentsPage(
 
 private enum class DocumentExpiryFilter { ALL, EXPIRED, EXPIRING_SOON, VALID }
 private enum class DocumentSort { RECENTLY_UPDATED, TITLE, EXPIRY }
+private enum class SearchResultKind { ALL, DOCUMENTS, FIELDS, FILES }
 
 private data class DocumentLibraryFilters(
     val ownerId: String? = null,
@@ -1086,6 +1476,40 @@ internal fun normalizeDocumentSearchText(value: String): String = value
     .replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
     .replace(Regex("\\s+"), " ")
     .trim()
+
+@Composable
+private fun SearchHighlightText(
+    value: String, tokens: List<String>,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyMedium,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    maxLines: Int = Int.MAX_VALUE
+) {
+    val normalized = normalizeDocumentSearchText(value)
+    val highlightBackground = MaterialTheme.colorScheme.tertiaryContainer
+    val highlightForeground = MaterialTheme.colorScheme.onTertiaryContainer
+    val highlighted = androidx.compose.ui.text.buildAnnotatedString {
+        append(value)
+        tokens.forEach { token ->
+            if (token.isNotBlank()) {
+                var start = 0
+                while (start < normalized.length) {
+                    val index = normalized.indexOf(token, start)
+                    if (index < 0) break
+                    val end = (index + token.length).coerceAtMost(value.length)
+                    if (index < value.length && end > index) addStyle(
+                        androidx.compose.ui.text.SpanStyle(
+                            background = highlightBackground,
+                            color = highlightForeground,
+                            fontWeight = FontWeight.Bold
+                        ), index, end
+                    )
+                    start = index + token.length
+                }
+            }
+        }
+    }
+    Text(highlighted, style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+}
 
 @Composable
 private fun LibrarySectionHeader(title: String, subtitle: String) {
@@ -1277,31 +1701,70 @@ private fun documentCategoryLabel(key: String): String = when (key.lowercase()) 
 }
 
 @Composable
-private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, onAdd: () -> Unit, onSelectPerson: (PersonEntity) -> Unit) {
+private fun FamilyPage(modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onAdd: () -> Unit, onPickProfile: (String) -> Unit, onSelectPerson: (PersonEntity) -> Unit) {
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        PageHeader("خانواده", "افرادی که مدارکشان در این گاوصندوق نگهداری می‌شود")
+        PageHeader("اشخاص", "افرادی که مدارکشان در این گاوصندوق نگهداری می‌شود")
         if (people.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                EmptyState("هنوز عضوی اضافه نشده", "می‌توانی اعضای خانواده را معرفی کنی و مدارکشان را به نام خودشان ثبت کنی.", "افزودن عضو خانواده", onAdd)
+                EmptyState("هنوز شخصی اضافه نشده", "افراد را معرفی کن و مدارکشان را به نام خودشان ثبت کن.", "افزودن شخص", onAdd)
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item { Text("${people.size} عضو خانواده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text("${people.size} شخص", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(people, key = { it.id }) { person ->
                     val count = documents.count { it.ownerPersonId == person.id }
                     Card(modifier = Modifier.fillMaxWidth().clickable { onSelectPerson(person) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                                Text(person.displayName.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleLarge)
-                            }
+                            PersonProfileAvatar(person, session, attachmentStore, Modifier.size(54.dp))
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(person.displayName, style = MaterialTheme.typography.titleMedium)
                                 Text("${count} مدرک ثبت‌شده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            IconButton(onClick = { onPickProfile(person.id) }) { Text("📷", style = MaterialTheme.typography.titleMedium) }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun PersonProfileAvatar(
+    person: PersonEntity,
+    session: VaultSession,
+    attachmentStore: EncryptedAttachmentStore,
+    modifier: Modifier = Modifier
+) {
+    var bitmap by remember(person.id, person.profileImageEncryptedId) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(person.profileImageEncryptedId, session) {
+        bitmap = person.profileImageEncryptedId?.let { encryptedId ->
+            try {
+                withContext(Dispatchers.IO) {
+                    attachmentStore.decryptToTemporaryFile(session, encryptedId).use { decrypted ->
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(decrypted.file.absolutePath, bounds)
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@use null
+                        var sample = 1
+                        while (bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256) sample *= 2
+                        BitmapFactory.decodeFile(decrypted.file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+                    }
+                }
+            } catch (_: Exception) { null }
+        }
+    }
+    Surface(modifier = modifier, shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+        if (bitmap != null) {
+            androidx.compose.foundation.Image(
+                bitmap = bitmap!!.asImageBitmap(),
+                contentDescription = "تصویر ${person.displayName}",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Box(contentAlignment = Alignment.Center) {
+                Text(person.displayName.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleLarge)
             }
         }
     }
@@ -1350,8 +1813,8 @@ private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDi
                 OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("عنوان مدرک") }, singleLine = true)
                 OutlinedTextField(number, { number = it }, modifier = Modifier.fillMaxWidth(), label = { Text("شماره مدرک (اختیاری)") }, singleLine = true)
                 OutlinedTextField(tagsInput, { tagsInput = it }, modifier = Modifier.fillMaxWidth(), label = { Text("برچسب‌ها") }, placeholder = { Text("مثلاً هویتی، شخصی، مهم") }, supportingText = { Text("برچسب‌ها را با ویرگول از هم جدا کن.") })
-                OutlinedTextField(issued, { issued = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تاریخ صدور (شمسی)") }, placeholder = { Text("۱۴۰۵/۰۱/۱۵") }, singleLine = true)
-                OutlinedTextField(expires, { expires = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تاریخ انقضا (شمسی)") }, placeholder = { Text("۱۴۰۸/۰۱/۱۵") }, singleLine = true)
+                ShwenJalaliDateField("تاریخ صدور", issued, { issued = it }, placeholder = "انتخاب تاریخ صدور")
+                ShwenJalaliDateField("تاریخ انقضا", expires, { expires = it }, placeholder = "انتخاب تاریخ انقضا")
                 dateError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Box {
                     OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
@@ -1422,8 +1885,8 @@ private fun EditDocumentDialog(
                         people.forEach { person -> DropdownMenuItem(text = { Text(person.displayName) }, onClick = { ownerId = person.id; menu = false }) }
                     }
                 }
-                OutlinedTextField(issued, { issued = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تاریخ صدور (شمسی)") }, placeholder = { Text("۱۴۰۵/۰۱/۱۵") }, singleLine = true)
-                OutlinedTextField(expires, { expires = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تاریخ انقضا (شمسی)") }, placeholder = { Text("۱۴۰۸/۰۱/۱۵") }, singleLine = true)
+                ShwenJalaliDateField("تاریخ صدور", issued, { issued = it }, placeholder = "انتخاب تاریخ صدور")
+                ShwenJalaliDateField("تاریخ انقضا", expires, { expires = it }, placeholder = "انتخاب تاریخ انقضا")
                 Text("تاریخ‌ها را به شکل سال/ماه/روز وارد کن؛ اعداد فارسی و لاتین پذیرفته می‌شوند.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1481,6 +1944,8 @@ private fun EditDocumentDialog(
                                     }
                                 }
                             }
+                        } else if (field.type == CustomFieldType.DATE) {
+                            ShwenJalaliDateField("مقدار تاریخ", field.value, { customFields[index] = customFields[index].copy(value = it) })
                         } else {
                             val keyboardType = when (field.type) {
                                 CustomFieldType.NUMBER, CustomFieldType.AMOUNT, CustomFieldType.PHONE, CustomFieldType.NATIONAL_ID -> androidx.compose.ui.text.input.KeyboardType.Number
@@ -1552,6 +2017,49 @@ private fun EditDocumentDialog(
 }
 
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddCustomFieldBottomSheet(documentId: String, existingFields: List<DocumentFieldEntity>, onDismiss: () -> Unit, onSave: (DocumentFieldEntity) -> Unit) {
+    var key by remember { mutableStateOf("") }
+    var value by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf(CustomFieldType.TEXT) }
+    var typeMenu by remember { mutableStateOf(false) }
+    var yesNoMenu by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("فیلد سفارشی جدید", style = MaterialTheme.typography.titleLarge)
+            OutlinedTextField(key, { key = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("عنوان فیلد") }, singleLine = true)
+            Box {
+                OutlinedButton(onClick = { typeMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("نوع فیلد: ${type.label}") }
+                DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }) {
+                    CustomFieldType.entries.forEach { option -> DropdownMenuItem(text = { Text(option.label) }, onClick = { type = option; value = ""; typeMenu = false }) }
+                }
+            }
+            when (type) {
+                CustomFieldType.DATE -> ShwenJalaliDateField("مقدار تاریخ", value, { value = it; error = null })
+                CustomFieldType.YES_NO -> Box {
+                    OutlinedButton(onClick = { yesNoMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(value.ifBlank { "انتخاب کنید" }) }
+                    DropdownMenu(expanded = yesNoMenu, onDismissRequest = { yesNoMenu = false }) {
+                        listOf("بله", "خیر").forEach { answer -> DropdownMenuItem(text = { Text(answer) }, onClick = { value = answer; yesNoMenu = false }) }
+                    }
+                }
+                else -> OutlinedTextField(value, { value = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("مقدار") }, minLines = if (type == CustomFieldType.MULTILINE) 2 else 1, maxLines = if (type == CustomFieldType.MULTILINE) 4 else 1, keyboardOptions = KeyboardOptions(keyboardType = when (type) { CustomFieldType.NUMBER, CustomFieldType.AMOUNT, CustomFieldType.PHONE, CustomFieldType.NATIONAL_ID -> androidx.compose.ui.text.input.KeyboardType.Number; CustomFieldType.EMAIL -> androidx.compose.ui.text.input.KeyboardType.Email; else -> androidx.compose.ui.text.input.KeyboardType.Text }))
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            Button(onClick = {
+                try {
+                    require(key.isNotBlank()) { "عنوان فیلد را وارد کن." }
+                    require(value.isNotBlank()) { "مقدار فیلد را وارد کن." }
+                    val normalizedKey = normalizeDocumentSearchText(key.trim())
+                    require(existingFields.none { normalizeDocumentSearchText(it.fieldKey) == normalizedKey }) { "این عنوان قبلاً برای مدرک ثبت شده است." }
+                    if (type == CustomFieldType.DATE) require(ShwenPersianDate.parseToEpochDay(value) != null) { "تاریخ شمسی معتبر انتخاب کن." }
+                    onSave(DocumentFieldEntity(UUID.randomUUID().toString(), documentId, key.trim(), key.trim(), value.trim(), existingFields.size, type.code))
+                } catch (failure: Exception) { error = failure.message ?: "اطلاعات فیلد معتبر نیست." }
+            }, modifier = Modifier.fillMaxWidth()) { Text("افزودن فیلد") }
+        }
+    }
+}
 @Composable
 private fun EditImageMetadataDialog(
     file: DocumentFileEntity,
@@ -1582,9 +2090,9 @@ private fun AddPersonDialog(enabled: Boolean, onDismiss: () -> Unit, onSave: (St
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("افزودن عضو خانواده") },
+        title = { Text("افزودن شخص") },
         text = { OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام و نام خانوادگی") }, singleLine = true) },
-        confirmButton = { Button(enabled = enabled && name.isNotBlank(), onClick = { onSave(name.trim()) }) { ActionButtonText("ثبت عضو") } },
+        confirmButton = { Button(enabled = enabled && name.isNotBlank(), onClick = { onSave(name.trim()) }) { ActionButtonText("ثبت شخص") } },
         dismissButton = { TextButton(onClick = onDismiss) { ActionButtonText("انصراف") } }
     )
 }
