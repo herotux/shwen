@@ -99,7 +99,7 @@ object ShwenPersianDate {
             val monthLength = when {
                 jm <= 6 -> 31
                 jm <= 11 -> 30
-                else -> 29
+                else -> if (isJalaliLeapYear(jy)) 30 else 29
             }
             if (jDayNo < monthLength) break
             jDayNo -= monthLength
@@ -107,6 +107,8 @@ object ShwenPersianDate {
         }
         return JalaliDate(jy, jm, jDayNo + 1)
     }
+
+    private fun isJalaliLeapYear(year: Int): Boolean = year % 33 in setOf(1, 5, 9, 13, 17, 22, 26, 30)
 
     private fun isGregorianLeapYear(year: Int): Boolean =
         year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
