@@ -16,7 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.gestures.rememberSnapFlingBehavior
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -269,7 +269,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                                 .setTitle("فعال‌سازی ورود زیست‌سنجی")
                                 .setSubtitle("برای فعال‌سازی، هویت خود را تأیید کن")
                                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                                .setNegativeButtonActionButtonText("انصراف")
+                                .setNegativeButtonText("انصراف")
                                 .build(),
                             BiometricPrompt.CryptoObject(cipher)
                         )
