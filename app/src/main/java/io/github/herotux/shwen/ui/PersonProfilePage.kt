@@ -74,12 +74,13 @@ fun PersonProfilePage(
         if (saved && uri != null) {
             try {
                 val image = InputImage.fromFilePath(context, uri)
-                TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(image)
+                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                recognizer.process(image)
                     .addOnSuccessListener { result ->
                         val text = result.text
-                        val card = Regex("(?<!\\d)(?:\\d[ \\-]?){15}\\d(?!\\d)")
+                        val card = Regex("(?<!\\\\d)(?:\\\\d[ \\\\-]?){15}\\\\d(?!\\\\d)")
                             .find(text)?.value?.let { BankCardRules.normalizeDigits(it).filter(Char::isDigit) }.orEmpty()
-                        val iban = Regex("(?i)IR[ \\-]*\\d(?:[ \\-]*\\d){23}")
+                        val iban = Regex("(?i)IR[ \\\\-]*\\\\d(?:[ \\\\-]*\\\\d){23}")
                             .find(text)?.value?.let { BankCardRules.normalizeIban(it) }.orEmpty()
                         scannedCardNumber = card
                         scannedIban = iban
@@ -89,15 +90,20 @@ fun PersonProfilePage(
                             "شماره کارت به‌طور خودکار پیدا نشد؛ اطلاعات را دستی وارد کن."
                         }
                         showCardDialog = true
+                        recognizer.close()
+                        scanFile?.delete()
+                        scanFile = null
+                        scanUri = null
                     }
-                    .addOnFailureListener { scanStatus = "خواندن تصویر ناموفق بود؛ اطلاعات را دستی وارد کن." }
+                    .addOnFailureListener {
+                        scanStatus = "خواندن تصویر ناموفق بود؛ اطلاعات را دستی وارد کن."
+                        recognizer.close()
+                        scanFile?.delete()
+                        scanFile = null
+                        scanUri = null
+                    }
             } catch (_: Exception) {
                 scanStatus = "بازکردن تصویر اسکن‌شده ناموفق بود."
-            } finally {
-                scanFile?.delete()
-                scanFile = null
-                scanUri = null
-            }
         } else {
             scanFile?.delete()
             scanFile = null
