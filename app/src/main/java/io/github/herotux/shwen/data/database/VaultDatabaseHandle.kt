@@ -79,6 +79,12 @@ class VaultDatabaseHandle private constructor(
     }
 
     companion object {
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE bank_cards ADD COLUMN photoEncryptedId TEXT")
+            }
+        }
+
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE people ADD COLUMN firstName TEXT NOT NULL DEFAULT ''")
@@ -161,7 +167,7 @@ class VaultDatabaseHandle private constructor(
                     databaseFile.absolutePath
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                     // Avoid persistent WAL/SHM sidecars until their on-device
                     // confidentiality and lock cleanup are explicitly verified.
                     .setJournalMode(androidx.room.RoomDatabase.JournalMode.TRUNCATE)
