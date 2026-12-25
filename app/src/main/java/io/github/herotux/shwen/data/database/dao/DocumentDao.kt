@@ -55,6 +55,13 @@ interface DocumentDao {
     }
 
     @Transaction
+    suspend fun updateWithFields(document: DocumentEntity, fields: List<DocumentFieldEntity>) {
+        update(document)
+        deleteFields(document.id)
+        if (fields.isNotEmpty()) insertFields(fields)
+    }
+
+    @Transaction
     suspend fun insertWithFields(document: DocumentEntity, fields: List<DocumentFieldEntity>) {
         insert(document)
         if (fields.isNotEmpty()) insertFields(fields)
