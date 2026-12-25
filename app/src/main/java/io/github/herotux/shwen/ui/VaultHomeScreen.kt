@@ -2204,6 +2204,7 @@ private fun SettingsInfoRow(title: String, description: String) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddDocumentDialog(people: List<PersonEntity>, customCategories: List<DocumentCategoryEntity>, enabled: Boolean, onDismiss: () -> Unit, initialOwnerId: String? = null, suggestedTags: List<String> = emptyList(), onAddCategory: (String) -> String, onAddPerson: (String) -> String, onSave: (String, String?, String?, String, List<String>, Long?, Long?) -> Unit) {
     var title by remember { mutableStateOf("") }
@@ -2215,10 +2216,13 @@ private fun AddDocumentDialog(people: List<PersonEntity>, customCategories: List
     var dateError by remember { mutableStateOf<String?>(null) }
     var ownerId by remember { mutableStateOf(initialOwnerId) }
     var menu by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("ثبت مدرک تازه") },
-        text = {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 780.dp).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("ثبت مدرک تازه", style = MaterialTheme.typography.titleLarge)
+
             Column(
                 Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -2247,10 +2251,9 @@ private fun AddDocumentDialog(people: List<PersonEntity>, customCategories: List
                         onAddCustomValue = { name -> ownerId = onAddPerson(name); menu = false }
                     )
                 }
-            }
-        },
-        confirmButton = {
-            Button(enabled = enabled && title.isNotBlank(), onClick = {
+            }            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("انصراف") }
+                Button(enabled = enabled && title.isNotBlank(), onClick = {
                 try {
                     val issuedDay = ShwenPersianDate.parseToEpochDay(issued)
                     val expiresDay = ShwenPersianDate.parseToEpochDay(expires)
@@ -2260,11 +2263,11 @@ private fun AddDocumentDialog(people: List<PersonEntity>, customCategories: List
                     dateError = error.message ?: "تاریخ واردشده معتبر نیست."
                 }
             }) { ActionButtonText("ثبت مدرک") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { ActionButtonText("انصراف") } }
-    )
+            }
+        }
+    }
 }
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditDocumentDialog(
     document: DocumentEntity,
@@ -2292,10 +2295,13 @@ private fun EditDocumentDialog(
     var expires by remember(document.id) { mutableStateOf(ShwenPersianDate.formatEpochDay(document.expiresOnEpochDay)) }
     var menu by remember { mutableStateOf(false) }
     var dateError by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("ویرایش مدرک") },
-        text = {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 780.dp).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("ویرایش مدرک", style = MaterialTheme.typography.titleLarge)
+
             Column(
                 Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -2402,10 +2408,9 @@ private fun EditDocumentDialog(
                     }
                 }
                 dateError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            }
-        },
-        confirmButton = {
-            Button(enabled = enabled && title.isNotBlank(), onClick = {
+            }            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("انصراف") }
+                Button(enabled = enabled && title.isNotBlank(), onClick = {
                 try {
                     val issuedDay = ShwenPersianDate.parseToEpochDay(issued)
                     val expiresDay = ShwenPersianDate.parseToEpochDay(expires)
@@ -2442,11 +2447,10 @@ private fun EditDocumentDialog(
                     dateError = error.message ?: "تاریخ واردشده معتبر نیست."
                 }
             }) { Text("ذخیره تغییرات") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
+            }
+        }
+    }
 }
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
