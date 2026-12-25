@@ -102,8 +102,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var viewerFileId by remember { mutableStateOf<String?>(null) }
     var biometricAvailable by remember { mutableStateOf(false) }
     var biometricEnrolled by remember { mutableStateOf(false) }
-    var biometricPromptActive by remember { mutableStateOf(false) }
-    val currentBiometricPromptActive by rememberUpdatedState(biometricPromptActive)
+    val biometricPromptActive = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val biometricStore = remember(context) { BiometricVaultKeyStore(context.applicationContext) }
     val activity = context as? FragmentActivity
     var pendingDocumentId by remember { mutableStateOf<String?>(null) }
@@ -155,7 +154,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && !currentPickerActive && !currentBiometricPromptActive) {
+            if (event == Lifecycle.Event.ON_STOP && !currentPickerActive && !biometricPromptActive.get()) {
                 if (currentDatabase != null) currentDatabase?.close() else session.close()
                 database = null
                 onLock()
@@ -405,7 +404,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                                     try {
                                         session.useKey { key -> biometricStore.completeEnrollment(authenticatedCipher, key) }
                                         biometricEnrolled = biometricStore.isEnrolled()
-                                        biometricPromptActive = false
+                                        biometricPromptActive.set(false)
                                         status = "ورود با اثر انگشت فعال شد."
                                     } catch (_: Exception) {
                                         biometricStore.clearEnrollment()
@@ -420,7 +419,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                                 }
                             }
                         )
-                        biometricPromptActive = true
+                        biometricPromptActive.set(true)
                         prompt.authenticate(
                             BiometricPrompt.PromptInfo.Builder()
                                 .setTitle("فعال‌سازی ورود زیست‌سنجی")
