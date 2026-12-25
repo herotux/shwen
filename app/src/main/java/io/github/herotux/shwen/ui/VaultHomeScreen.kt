@@ -973,7 +973,7 @@ private data class DocumentLibraryFilters(
     ).count { it }
 }
 
-private fun normalizeDocumentSearchText(value: String): String = value
+internal fun normalizeDocumentSearchText(value: String): String = value
     .lowercase()
     .replace('ي', 'ی')
     .replace('ك', 'ک')
