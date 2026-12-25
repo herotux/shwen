@@ -40,6 +40,7 @@ class ShwenPersianDateTest {
         assertEquals(30, ShwenPersianDate.jalaliMonthLength(1403, 7))
         assertEquals(30, ShwenPersianDate.jalaliMonthLength(1403, 12))
         assertEquals(29, ShwenPersianDate.jalaliMonthLength(1402, 12))
+        assertEquals(29, ShwenPersianDate.jalaliMonthLength(1600, 12))
     }
 
     @Test

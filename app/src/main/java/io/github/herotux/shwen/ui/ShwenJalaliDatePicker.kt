@@ -105,7 +105,7 @@ private fun ShwenJalaliDatePickerSheet(
     val todayDay = todayParts[2].toInt()
 
     val initialEpoch = remember(initialValue) {
-        ShwenPersianDate.parseToEpochDay(initialValue) ?: today.toEpochDay()
+        runCatching { ShwenPersianDate.parseToEpochDay(initialValue) }.getOrNull() ?: today.toEpochDay()
     }
     val initialParts = remember(initialEpoch) {
         normalizeDateDigits(ShwenPersianDate.formatEpochDay(initialEpoch)).split("/")
@@ -169,7 +169,7 @@ private fun ShwenJalaliDatePickerSheet(
                     IconButton(onClick = {
                         if (month == 1) { if (year > 1200) { year--; month = 12 } } else month--
                         selectedDay = selectedDay.coerceAtMost(ShwenPersianDate.jalaliMonthLength(year, month))
-                    }) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
+                    }) { Text("›", style = MaterialTheme.typography.headlineMedium) }
                     TextButton(
                         onClick = { yearInput = year.toString(); monthDraft = month; showMonthYear = true },
                         modifier = Modifier.weight(1f)
@@ -182,7 +182,7 @@ private fun ShwenJalaliDatePickerSheet(
                     IconButton(onClick = {
                         if (month == 12) { if (year < 1600) { year++; month = 1 } } else month++
                         selectedDay = selectedDay.coerceAtMost(ShwenPersianDate.jalaliMonthLength(year, month))
-                    }) { Text("›", style = MaterialTheme.typography.headlineMedium) }
+                    }) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
                 }
                 Row(Modifier.fillMaxWidth()) {
                     jalaliWeekDays.forEach { day ->

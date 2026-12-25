@@ -12,10 +12,12 @@ object ShwenPersianDate {
         parseToEpochDay("$year/$month/1") ?: error("ماه شمسی نامعتبر است.")
 
     fun jalaliMonthLength(year: Int, month: Int): Int {
-        require(month in 1..12)
-        val nextYear = if (month == 12) year + 1 else year
-        val nextMonth = if (month == 12) 1 else month + 1
-        return (jalaliMonthStartEpochDay(nextYear, nextMonth) - jalaliMonthStartEpochDay(year, month)).toInt()
+        require(year in 1200..1600 && month in 1..12)
+        return when (month) {
+            in 1..6 -> 31
+            in 7..11 -> 30
+            else -> if (isJalaliLeapYear(year)) 30 else 29
+        }
     }
 
     fun formatJalaliDate(year: Int, month: Int, day: Int): String {
