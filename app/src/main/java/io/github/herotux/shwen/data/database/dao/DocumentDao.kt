@@ -24,6 +24,9 @@ interface DocumentDao {
     @Query("SELECT * FROM document_fields WHERE documentId = :documentId ORDER BY sortOrder, fieldKey")
     suspend fun fieldsForDocument(documentId: String): List<DocumentFieldEntity>
 
+    @Query("SELECT * FROM document_fields ORDER BY documentId, sortOrder, fieldKey")
+    suspend fun fieldsForAllDocuments(): List<DocumentFieldEntity>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(document: DocumentEntity)
 
