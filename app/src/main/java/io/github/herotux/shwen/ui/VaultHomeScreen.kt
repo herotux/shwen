@@ -2262,7 +2262,8 @@ private fun AddDocumentDialog(people: List<PersonEntity>, customCategories: List
                         onAddCustomValue = { name -> ownerId = onAddPerson(name); menu = false }
                     )
                 }
-            }            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("انصراف") }
                 Button(enabled = enabled && title.isNotBlank(), onClick = {
                 try {
@@ -2323,7 +2324,7 @@ private fun EditDocumentDialog(
                 DocumentCategoryPicker(categoryKey, customCategories, { categoryKey = it }, onAddCategory)
                 DocumentTagEditor(tags, { tags = it }, suggestedTags)
                 OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("صاحب مدرک: " + (people.firstOrNull { it.id == ownerId }?.displayName ?: "بدون تعیین"))
+                    Text("صاحب مدرک: " + (people.firstOrNull { it.id == ownerId }?.displayName ?: pendingPeople[ownerId]?.displayName ?: "بدون تعیین"))
                 }
                 if (menu) {
                     SearchableSelectionBottomSheet(
@@ -2331,7 +2332,7 @@ private fun EditDocumentDialog(
                         options = listOf(SearchableSelectionOption("", "بدون تعیین صاحب مدرک")) +
                             people.map { SearchableSelectionOption(it.id, it.displayName) },
                         selectedValue = ownerId.orEmpty(),
-                        onSelect = { ownerId = it.ifBlank { null }; menu = false },
+                        onSelect = { ownerId = if (it.isBlank()) null else it; menu = false },
                         onDismiss = { menu = false },
                         allowCustomValue = true,
                         customValueHint = "نام شخص جدید",
