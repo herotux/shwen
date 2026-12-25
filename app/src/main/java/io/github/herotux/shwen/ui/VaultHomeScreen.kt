@@ -8,6 +8,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -391,16 +394,30 @@ private fun DashboardPage(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onSearch) { Text("⌕", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary) }
-                    TextButton(onClick = onLock) { Text("قفل گاوصندوق") }
+                    TextButton(onClick = onLock) { ActionButtonText("قفل گاوصندوق") }
                 }
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary), shape = MaterialTheme.shapes.extraLarge) {
-                Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("فضای شخصی شما", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
-                    Text("همه چیز مهم،\nدر جای خودش.", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.headlineMedium)
-                    Text("اطلاعات شما روی همین دستگاه نگهداری می‌شود.", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall)
+            Box(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(
+                    Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, Color(0xFF18382F), Color(0xFF102A23)))
+                )
+            ) {
+                Box(Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 22.dp).size(118.dp).background(Color.White.copy(alpha = 0.045f), CircleShape))
+                Box(Modifier.align(Alignment.TopEnd).padding(top = 39.dp, end = 43.dp).size(76.dp).background(Color.White.copy(alpha = 0.045f), CircleShape))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(7.dp).background(Color(0xFFB69A6B), CircleShape))
+                        Text("گاوصندوق خصوصی شما", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.labelLarge)
+                    }
+                    Text("جای امن چیزهای مهم.", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                    Text("مدارک و فایل‌های خانواده، رمزگذاری‌شده و روی همین دستگاه.", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${documents.size} مدرک", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                        Text("•", color = Color(0xFFB69A6B))
+                        Text("${people.size} عضو خانواده", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }
@@ -479,7 +496,7 @@ private fun DocumentsPage(modifier: Modifier, documents: List<DocumentEntity>, f
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (attached.isEmpty()) "بدون فایل پیوست" else "${attached.size} فایل رمزگذاری‌شده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                TextButton(onClick = { onAttach(doc.id) }) { Text("افزودن فایل") }
+                                TextButton(onClick = { onAttach(doc.id) }) { ActionButtonText("افزودن فایل") }
                             }
                             DocumentTagRow(doc)
                             AttachmentGallery(attached, session, attachmentStore, onOpenImage)
@@ -635,6 +652,11 @@ private fun DocumentRow(document: DocumentEntity, attachmentCount: Int, onClick:
     }
 }
 @Composable
+private fun ActionButtonText(value: String) {
+    Text(value, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
 private fun EmptyState(title: String, description: String, action: String, onAction: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(64.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
@@ -642,7 +664,7 @@ private fun EmptyState(title: String, description: String, action: String, onAct
         }
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = onAction) { Text(action) }
+        Button(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)) { ActionButtonText(action) }
     }
 }
 
@@ -696,7 +718,7 @@ private fun SelectedDocumentPanel(document: DocumentEntity, files: List<Document
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text(if (files.isEmpty()) "هنوز فایلی برای این مدرک ثبت نشده." else "فایل‌های پیوست", style = MaterialTheme.typography.titleSmall)
             AttachmentGallery(files, session, attachmentStore, onOpenImage)
-            TextButton(onClick = onOpenAll, modifier = Modifier.align(Alignment.End)) { Text("رفتن به همه مدارک") }
+            TextButton(onClick = onOpenAll, modifier = Modifier.align(Alignment.End)) { ActionButtonText("رفتن به همه مدارک") }
         }
     }
 }
