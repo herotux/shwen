@@ -1033,7 +1033,7 @@ private fun DocumentsPage(
                                 Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                                     Text(if (file.mimeType.startsWith("image/")) "▧" else "▤", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(file.displayName, style = MaterialTheme.typography.titleSmall)
+                                        SearchHighlightText(file.displayName, searchTokens, style = MaterialTheme.typography.titleSmall)
                                         Text(parent.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (!file.imageNote.isNullOrBlank()) Text(file.imageNote!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                                     }
@@ -1063,15 +1063,16 @@ private fun DocumentsPage(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
+                                        SearchHighlightText(
                                             field.displayLabel.ifBlank { field.fieldKey },
+                                            searchTokens,
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         Text("فیلد سفارشی", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    Text(field.value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                                    Text(document.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    SearchHighlightText(field.value, searchTokens, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    SearchHighlightText(document.title, searchTokens, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -1182,6 +1183,38 @@ internal fun normalizeDocumentSearchText(value: String): String = value
     .replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
     .replace(Regex("\\s+"), " ")
     .trim()
+
+@Composable
+private fun SearchHighlightText(
+    value: String, tokens: List<String>,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyMedium,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    maxLines: Int = Int.MAX_VALUE
+) {
+    val normalized = normalizeDocumentSearchText(value)
+    val highlighted = androidx.compose.ui.text.buildAnnotatedString {
+        append(value)
+        tokens.forEach { token ->
+            if (token.isNotBlank()) {
+                var start = 0
+                while (start < normalized.length) {
+                    val index = normalized.indexOf(token, start)
+                    if (index < 0) break
+                    val end = (index + token.length).coerceAtMost(value.length)
+                    if (index < value.length && end > index) addStyle(
+                        androidx.compose.ui.text.SpanStyle(
+                            background = MaterialTheme.colorScheme.tertiaryContainer,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            fontWeight = FontWeight.Bold
+                        ), index, end
+                    )
+                    start = index + token.length
+                }
+            }
+        }
+    }
+    Text(highlighted, style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+}
 
 @Composable
 private fun LibrarySectionHeader(title: String, subtitle: String) {
