@@ -111,6 +111,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     val currentDatabase by rememberUpdatedState(database)
     var pickerActive by remember { mutableStateOf(false) }
     val currentPickerActive by rememberUpdatedState(pickerActive)
+    val cameraActivityActive = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     var people by remember { mutableStateOf(emptyList<PersonEntity>()) }
     var documents by remember { mutableStateOf(emptyList<DocumentEntity>()) }
     var files by remember { mutableStateOf(emptyList<DocumentFileEntity>()) }
@@ -212,7 +213,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && !currentPickerActive && !biometricPromptActive.get()) {
+            if (event == Lifecycle.Event.ON_STOP && !currentPickerActive && !cameraActivityActive.get() && !biometricPromptActive.get()) {
                 if (currentDatabase != null) currentDatabase?.close() else session.close()
                 database = null
                 onLock()
@@ -532,18 +533,35 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                                 } catch (_: Exception) { status = "حذف فیلد شخص انجام نشد." }
                             }
                         },
-                        onAddBankCard = { card ->
+                        onAddBankCard = { card, photoFile ->
                             scope.launch {
+                                var encryptedPhotoId: String? = null
                                 try {
-                                    withContext(Dispatchers.IO) { database?.bankCards?.insert(card) ?: error("گاوصندوق قفل است") }
+                                    withContext(Dispatchers.IO) {
+                                        val photoId = photoFile?.let {
+                                            UUID.randomUUID().toString().replace("-", "").also { id ->
+                                                encryptedPhotoId = id
+                                                java.io.FileInputStream(it).use { input -> attachmentStore.encrypt(session, id, input) }
+                                            }
+                                        }
+                                        database?.bankCards?.insert(card.copy(photoEncryptedId = photoId)) ?: error("گاوصندوق قفل است")
+                                    }
                                     status = "کارت بانکی ذخیره شد."
-                                } catch (_: Exception) { status = "ذخیره کارت بانکی انجام نشد." }
+                                } catch (_: Exception) {
+                                    encryptedPhotoId?.let { id -> withContext(Dispatchers.IO) { attachmentStore.delete(id) } }
+                                    status = "ذخیره کارت بانکی انجام نشد."
+                                } finally { photoFile?.delete() }
                             }
                         },
+                        onCameraActivityStarted = { cameraActivityActive.set(true) },
+                        onCameraActivityFinished = { cameraActivityActive.set(false) },
                         onDeleteBankCard = { card ->
                             scope.launch {
                                 try {
-                                    withContext(Dispatchers.IO) { database?.bankCards?.delete(card.id) ?: error("گاوصندوق قفل است") }
+                                    withContext(Dispatchers.IO) {
+                                        database?.bankCards?.delete(card.id) ?: error("گاوصندوق قفل است")
+                                        card.photoEncryptedId?.let(attachmentStore::delete)
+                                    }
                                     status = "کارت بانکی حذف شد."
                                 } catch (_: Exception) { status = "حذف کارت بانکی انجام نشد." }
                             }
