@@ -73,6 +73,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import io.github.herotux.shwen.data.database.entity.PersonEntity
+import io.github.herotux.shwen.ui.DocumentTagTokenizer
 import io.github.herotux.shwen.ui.components.SearchableSelectionBottomSheet
 import io.github.herotux.shwen.ui.components.SearchableSelectionOption
 import io.github.herotux.shwen.security.BiometricVaultKeyStore
@@ -228,7 +229,7 @@ private fun DocumentTagEditor(
 ) {
     var input by remember { mutableStateOf("") }
     fun addTag(raw: String) {
-        val clean = raw.trim().trimStart('#')
+        val clean = DocumentTagTokenizer.normalize(raw)
         if (clean.isNotBlank() && tags.none { it.equals(clean, ignoreCase = true) }) onTagsChange(tags + clean)
         input = ""
     }
@@ -244,14 +245,9 @@ private fun DocumentTagEditor(
             OutlinedTextField(
                 value = input,
                 onValueChange = { typed ->
-                    val hasDelimiter = typed.any { it.isWhitespace() || it == ',' || it == '،' }
-                    if (hasDelimiter) {
-                        val parts = typed.split(Regex("[\\s,،]+"))
-                        val endsWithDelimiter = typed.lastOrNull()?.let { it.isWhitespace() || it == ',' || it == '،' } == true
-                        val completed = if (endsWithDelimiter) parts else parts.dropLast(1)
-                        addCompletedTags(completed)
-                        input = if (endsWithDelimiter) "" else parts.lastOrNull().orEmpty()
-                    } else input = typed
+                    val result = DocumentTagTokenizer.consume(typed, tags)
+                    addCompletedTags(result.committedTags)
+                    input = result.remainingInput
                 },
                 modifier = Modifier.weight(1f),
                 singleLine = true,

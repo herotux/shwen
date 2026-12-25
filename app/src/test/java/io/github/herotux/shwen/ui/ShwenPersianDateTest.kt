@@ -34,6 +34,21 @@ class ShwenPersianDateTest {
         assertNull(ShwenPersianDate.parseToEpochDay(""))
     }
 
+    @Test
+    fun exposesCorrectJalaliMonthLengths() {
+        assertEquals(31, ShwenPersianDate.jalaliMonthLength(1403, 1))
+        assertEquals(30, ShwenPersianDate.jalaliMonthLength(1403, 7))
+        assertEquals(30, ShwenPersianDate.jalaliMonthLength(1403, 12))
+        assertEquals(29, ShwenPersianDate.jalaliMonthLength(1402, 12))
+    }
+
+    @Test
+    fun formatsSelectedDateAndRoundTripsIt() {
+        val formatted = ShwenPersianDate.formatJalaliDate(1403, 12, 30)
+        assertEquals("۱۴۰۳/۱۲/۳۰", formatted)
+        assertEquals(LocalDate.of(2025, 3, 20).toEpochDay(), ShwenPersianDate.parseToEpochDay(formatted))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsNonexistentJalaliDay() {
         ShwenPersianDate.parseToEpochDay("۱۴۰۲/۱۲/۳۰")
