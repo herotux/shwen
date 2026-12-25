@@ -146,7 +146,7 @@ fun DocumentImageEditor(
                                             val hitRadius = 36.dp.toPx()
                                             if (activeCorner >= 0) {
                                                 val point = corners[activeCorner]
-                                                if (hypot(point.x.toFloat() * scaleX - touch.x, point.y.toFloat() * scaleY - touch.y) > hitRadius) activeCorner = -1
+                                                if (hypot((point.x.toFloat() * scaleX - touch.x).toDouble(), (point.y.toFloat() * scaleY - touch.y).toDouble()) > hitRadius.toDouble()) activeCorner = -1
                                             }
                                         },
                                         onDragEnd = { activeCorner = -1 },
