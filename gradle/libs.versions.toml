@@ -1,6 +1,7 @@
 [versions]
 agp = "8.13.0"
 kotlin = "2.2.20"
+ksp = "2.2.20-2.0.4"
 coreKtx = "1.17.0"
 activityCompose = "1.11.0"
 fragment = "1.8.9"
@@ -37,6 +38,7 @@ androidx-room-testing = { group = "androidx.room", name = "room-testing", versio
 androidx-sqlite = { group = "androidx.sqlite", name = "sqlite", version.ref = "sqlite" }
 
 [plugins]
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 androidx-room = { id = "androidx.room", version.ref = "room" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
