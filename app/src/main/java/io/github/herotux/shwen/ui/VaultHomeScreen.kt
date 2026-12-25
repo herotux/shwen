@@ -88,6 +88,97 @@ private data class CustomFieldDraft(
     val type: CustomFieldType = CustomFieldType.TEXT
 )
 
+private data class DocumentCategoryOption(val key: String, val label: String, val symbol: String)
+
+private val DOCUMENT_CATEGORIES = listOf(
+    DocumentCategoryOption("identity", "هویتی", "▣"),
+    DocumentCategoryOption("financial", "مالی", "◈"),
+    DocumentCategoryOption("vehicle", "خودرو", "◇"),
+    DocumentCategoryOption("insurance", "بیمه", "✚"),
+    DocumentCategoryOption("education", "تحصیلی", "⌑"),
+    DocumentCategoryOption("medical", "پزشکی", "✚"),
+    DocumentCategoryOption("property", "املاک", "⌂"),
+    DocumentCategoryOption("employment", "شغلی", "▤"),
+    DocumentCategoryOption("travel", "سفر", "⌁"),
+    DocumentCategoryOption("family", "خانوادگی", "♧"),
+    DocumentCategoryOption("legal", "حقوقی", "§"),
+    DocumentCategoryOption("bills", "قبوض و خدمات", "▥"),
+    DocumentCategoryOption("membership", "عضویت و اشتراک", "◎"),
+    DocumentCategoryOption("general", "عمومی و سایر", "＋")
+)
+
+private fun documentCategoryLabel(key: String): String =
+    DOCUMENT_CATEGORIES.firstOrNull { it.key == key.lowercase() }?.label ?: key
+
+@Composable
+private fun DocumentCategoryPicker(selectedKey: String, onSelected: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val selected = DOCUMENT_CATEGORIES.firstOrNull { it.key == selectedKey } ?: DOCUMENT_CATEGORIES.last()
+    Box {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("دسته‌بندی: ${selected.label}")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DOCUMENT_CATEGORIES.forEach { category ->
+                DropdownMenuItem(
+                    text = { Text("${category.symbol}  ${category.label}") },
+                    onClick = { onSelected(category.key); expanded = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DocumentTagEditor(
+    tags: List<String>,
+    onTagsChange: (List<String>) -> Unit,
+    suggestions: List<String>
+) {
+    var input by remember { mutableStateOf("") }
+    fun addTag(raw: String) {
+        val clean = raw.trim().trimStart('#')
+        if (clean.isNotBlank() && tags.none { it.equals(clean, ignoreCase = true) }) onTagsChange(tags + clean)
+        input = ""
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text("برچسب‌ها", style = MaterialTheme.typography.titleSmall)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("افزودن برچسب") },
+                placeholder = { Text("مثلاً مهم یا نیازمند تمدید") }
+            )
+            FilledTonalButton(onClick = { addTag(input) }, enabled = input.isNotBlank()) { Text("افزودن") }
+        }
+        if (tags.isNotEmpty()) {
+            Text("برچسب‌های این مدرک", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                tags.forEach { tag ->
+                    InputChip(selected = true, onClick = { onTagsChange(tags.filterNot { it == tag }) }, label = { Text(tag) }, trailingIcon = { Text("×") })
+                }
+            }
+        } else {
+            Text("برای پیدا کردن سریع‌تر مدرک، چند برچسب مرتبط اضافه کن.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val available = suggestions.filter { candidate ->
+            candidate.isNotBlank() && tags.none { it.equals(candidate, ignoreCase = true) } &&
+                candidate.contains(input, ignoreCase = true)
+        }.take(6)
+        if (available.isNotEmpty()) {
+            Text("برچسب‌های پرکاربرد", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                available.forEach { candidate ->
+                    SuggestionChip(onClick = { addTag(candidate) }, label = { Text("#$candidate") })
+                }
+            }
+        }
+    }
+}
+
 private data class PendingImageEdit(
     val bitmap: Bitmap,
     val documentId: String,
@@ -657,13 +748,13 @@ fun VaultHomeScreen(
     }
 
     if (showDocumentDialog) {
-        AddDocumentDialog(people, database != null, { showDocumentDialog = false }, initialOwnerId = selectedPersonId) { title, number, ownerId, tags, issuedDay, expiresDay ->
+        AddDocumentDialog(people, database != null, { showDocumentDialog = false }, initialOwnerId = selectedPersonId, suggestedTags = documents.flatMap { decodeDocumentTags(it.tagsText) }.distinct()) { title, number, ownerId, categoryKey, tags, issuedDay, expiresDay ->
             val db = database
             if (db != null) scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
                         val now = System.currentTimeMillis()
-                        db.documents.insert(DocumentEntity(UUID.randomUUID().toString(), "builtin-other", ownerId, title, number, null, issuedDay, expiresDay, null, now, now, tagsText = encodeDocumentTags(tags)))
+                        db.documents.insert(DocumentEntity(UUID.randomUUID().toString(), "builtin-other", ownerId, title, number, null, issuedDay, expiresDay, null, now, now, tagsText = encodeDocumentTags(tags), categoryKey = categoryKey))
                     }
                     status = "مدرک ثبت شد. حالا می‌توانی فایل آن را اضافه کنی."
                     showDocumentDialog = false
@@ -713,6 +804,7 @@ fun VaultHomeScreen(
             document = document,
             fields = documentFields[document.id].orEmpty(),
             people = people,
+            suggestedTags = documents.flatMap { decodeDocumentTags(it.tagsText) }.distinct(),
             enabled = database != null,
             onDismiss = { editingDocument = null },
             onSave = { updated, updatedFields ->
@@ -1028,7 +1120,7 @@ private fun DocumentsPage(
             val attachments = filesByDocument[document.id].orEmpty()
             document.id to normalizeDocumentSearchText(
                 listOfNotNull(
-                    document.title, document.documentNumber, document.issuer, document.notes, document.tagsText,
+                    document.title, document.documentNumber, document.issuer, document.notes, document.tagsText, document.categoryKey,
                     owner?.displayName, owner?.relationCode, type?.displayName, type?.stableKey, type?.categoryKey,
                     document.issuedOnEpochDay?.let(ShwenPersianDate::formatEpochDay),
                     document.expiresOnEpochDay?.let(ShwenPersianDate::formatEpochDay)
@@ -1051,7 +1143,7 @@ private fun DocumentsPage(
                 normalizedQuery.split(Regex("\\s+")).filter(String::isNotBlank).all { token -> searchable.contains(token) }
             val ownerMatches = filters.ownerId == null || document.ownerPersonId == filters.ownerId
             val typeMatches = filters.typeId == null || document.documentTypeId == filters.typeId
-            val categoryMatches = filters.categoryKey == null || type?.categoryKey == filters.categoryKey
+            val categoryMatches = filters.categoryKey == null || document.categoryKey == filters.categoryKey
             val tagMatches = filters.tagQuery.isBlank() ||
                 decodeDocumentTags(document.tagsText).any {
                     normalizeDocumentSearchText(it).contains(normalizeDocumentSearchText(filters.tagQuery))
@@ -1637,7 +1729,7 @@ private fun DocumentFilterSheet(
     onClear: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val categories = remember(types) { types.map { it.categoryKey }.distinct().sorted() }
+    val categories = DOCUMENT_CATEGORIES.map { it.key }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = 680.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
@@ -1698,17 +1790,6 @@ private fun DocumentFilterSheet(
             Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) { Text("نمایش نتایج") }
         }
     }
-}
-
-private fun documentCategoryLabel(key: String): String = when (key.lowercase()) {
-    "general" -> "عمومی"
-    "identity" -> "هویتی"
-    "financial" -> "مالی"
-    "education" -> "تحصیلی"
-    "medical" -> "پزشکی"
-    "property" -> "املاک"
-    "travel" -> "سفر"
-    else -> key.replaceFirstChar { it.uppercase() }
 }
 
 @Composable
@@ -1967,10 +2048,11 @@ private fun SettingsInfoRow(title: String, description: String) {
 }
 
 @Composable
-private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDismiss: () -> Unit, initialOwnerId: String? = null, onSave: (String, String?, String?, List<String>, Long?, Long?) -> Unit) {
+private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDismiss: () -> Unit, initialOwnerId: String? = null, suggestedTags: List<String> = emptyList(), onSave: (String, String?, String?, String, List<String>, Long?, Long?) -> Unit) {
     var title by remember { mutableStateOf("") }
     var number by remember { mutableStateOf("") }
-    var tagsInput by remember { mutableStateOf("") }
+    var categoryKey by remember { mutableStateOf("general") }
+    var tags by remember { mutableStateOf(emptyList<String>()) }
     var issued by remember { mutableStateOf("") }
     var expires by remember { mutableStateOf("") }
     var dateError by remember { mutableStateOf<String?>(null) }
@@ -1987,7 +2069,8 @@ private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDi
                 Text("اطلاعات پایه مدرک را وارد کن. فایل را بعد از ثبت اضافه می‌کنی.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("عنوان مدرک") }, singleLine = true)
                 OutlinedTextField(number, { number = it }, modifier = Modifier.fillMaxWidth(), label = { Text("شماره مدرک (اختیاری)") }, singleLine = true)
-                OutlinedTextField(tagsInput, { tagsInput = it }, modifier = Modifier.fillMaxWidth(), label = { Text("برچسب‌ها") }, placeholder = { Text("مثلاً هویتی، شخصی، مهم") }, supportingText = { Text("برچسب‌ها را با ویرگول از هم جدا کن.") })
+                DocumentCategoryPicker(categoryKey) { categoryKey = it }
+                DocumentTagEditor(tags, { tags = it }, suggestedTags)
                 ShwenJalaliDateField("تاریخ صدور", issued, { issued = it }, placeholder = "انتخاب تاریخ صدور")
                 ShwenJalaliDateField("تاریخ انقضا", expires, { expires = it }, placeholder = "انتخاب تاریخ انقضا")
                 dateError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -2008,7 +2091,7 @@ private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDi
                     val issuedDay = ShwenPersianDate.parseToEpochDay(issued)
                     val expiresDay = ShwenPersianDate.parseToEpochDay(expires)
                     require(issuedDay == null || expiresDay == null || expiresDay >= issuedDay) { "تاریخ انقضا نمی‌تواند قبل از تاریخ صدور باشد." }
-                    onSave(title.trim(), number.trim().ifBlank { null }, ownerId, tagsInput.split(',', '،').map { it.trim() }.filter { it.isNotBlank() }.distinct(), issuedDay, expiresDay)
+                    onSave(title.trim(), number.trim().ifBlank { null }, ownerId, categoryKey, tags, issuedDay, expiresDay)
                 } catch (error: Exception) {
                     dateError = error.message ?: "تاریخ واردشده معتبر نیست."
                 }
@@ -2023,6 +2106,7 @@ private fun EditDocumentDialog(
     document: DocumentEntity,
     fields: List<DocumentFieldEntity>,
     people: List<PersonEntity>,
+    suggestedTags: List<String> = emptyList(),
     enabled: Boolean,
     onDismiss: () -> Unit,
     onSave: (DocumentEntity, List<DocumentFieldEntity>) -> Unit
@@ -2034,7 +2118,8 @@ private fun EditDocumentDialog(
         }
     }
     var number by remember(document.id) { mutableStateOf(document.documentNumber.orEmpty()) }
-    var tags by remember(document.id) { mutableStateOf(decodeDocumentTags(document.tagsText).joinToString("، ")) }
+    var tags by remember(document.id) { mutableStateOf(decodeDocumentTags(document.tagsText)) }
+    var categoryKey by remember(document.id) { mutableStateOf(document.categoryKey) }
     var ownerId by remember(document.id) { mutableStateOf(document.ownerPersonId) }
     var issued by remember(document.id) { mutableStateOf(ShwenPersianDate.formatEpochDay(document.issuedOnEpochDay)) }
     var expires by remember(document.id) { mutableStateOf(ShwenPersianDate.formatEpochDay(document.expiresOnEpochDay)) }
@@ -2050,7 +2135,8 @@ private fun EditDocumentDialog(
             ) {
                 OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("عنوان مدرک") }, singleLine = true)
                 OutlinedTextField(number, { number = it }, modifier = Modifier.fillMaxWidth(), label = { Text("شماره مدرک") }, singleLine = true)
-                OutlinedTextField(tags, { tags = it }, modifier = Modifier.fillMaxWidth(), label = { Text("برچسب‌ها") }, supportingText = { Text("با ویرگول جدا کن") })
+                DocumentCategoryPicker(categoryKey) { categoryKey = it }
+                DocumentTagEditor(tags, { tags = it }, suggestedTags)
                 Box {
                     OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(people.firstOrNull { it.id == ownerId }?.displayName ?: "بدون تعیین صاحب مدرک")
@@ -2177,9 +2263,10 @@ private fun EditDocumentDialog(
                         title = title.trim(),
                         documentNumber = number.trim().ifBlank { null },
                         ownerPersonId = ownerId,
+                        categoryKey = categoryKey,
                         issuedOnEpochDay = issuedDay,
                         expiresOnEpochDay = expiresDay,
-                        tagsText = encodeDocumentTags(tags.split(',', '،').map { it.trim() }.filter { it.isNotBlank() }.distinct()),
+                        tagsText = encodeDocumentTags(tags),
                         updatedAtEpochMillis = System.currentTimeMillis()
                     ), storedFields)
                 } catch (error: Exception) {
