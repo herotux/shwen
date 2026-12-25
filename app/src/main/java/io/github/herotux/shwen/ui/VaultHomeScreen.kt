@@ -103,7 +103,12 @@ private enum class VaultTab(val title: String, val symbol: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
+fun VaultHomeScreen(
+    session: VaultSession,
+    appearanceMode: String,
+    onAppearanceModeChange: (String) -> Unit,
+    onLock: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -567,6 +572,8 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             }
             VaultTab.SETTINGS -> SettingsPage(
                 Modifier.padding(padding), status, biometricAvailable, biometricEnrolled,
+                appearanceMode = appearanceMode,
+                onAppearanceModeChange = onAppearanceModeChange,
                 onEnableBiometric = {
                     try {
                         val cipher = biometricStore.prepareEnrollment()
@@ -1776,6 +1783,8 @@ private fun SettingsPage(
     status: String,
     biometricAvailable: Boolean,
     biometricEnrolled: Boolean,
+    appearanceMode: String,
+    onAppearanceModeChange: (String) -> Unit,
     onEnableBiometric: () -> Unit,
     onDisableBiometric: () -> Unit,
     onLock: () -> Unit
@@ -1792,7 +1801,58 @@ private fun SettingsPage(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        item { PageHeader("تنظیمات", "مدیریت امنیت و اطلاعات گاوصندوق") }
+        item { PageHeader("تنظیمات", "مدیریت ظاهر، امنیت و اطلاعات گاوصندوق") }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("نمایش و ظاهر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = MaterialTheme.shapes.extraLarge
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("پوسته برنامه", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "ظاهر برنامه را مستقل از تنظیمات گوشی انتخاب کن.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = appearanceMode == "system",
+                                onClick = { onAppearanceModeChange("system") },
+                                label = { Text("خودکار") },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilterChip(
+                                selected = appearanceMode == "light",
+                                onClick = { onAppearanceModeChange("light") },
+                                label = { Text("روشن") },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilterChip(
+                                selected = appearanceMode == "dark",
+                                onClick = { onAppearanceModeChange("dark") },
+                                label = { Text("تیره") },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Text(
+                            when (appearanceMode) {
+                                "light" -> "پوسته روشن همیشه فعال می‌ماند."
+                                "dark" -> "پوسته تیره همیشه فعال می‌ماند."
+                                else -> "پوسته با حالت روشن یا تیره دستگاه هماهنگ می‌شود."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("امنیت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
