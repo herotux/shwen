@@ -397,6 +397,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                                     val authenticatedCipher = result.cryptoObject?.cipher
                                     if (authenticatedCipher == null) {
+                                        biometricPromptActive.set(false)
                                         biometricStore.clearEnrollment()
                                         status = "تأیید زیست‌سنجی ناموفق بود؛ از رمز اصلی استفاده کن."
                                         return
@@ -408,13 +409,13 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                                         status = "ورود با اثر انگشت فعال شد."
                                     } catch (_: Exception) {
                                         biometricStore.clearEnrollment()
-                                        biometricPromptActive = false
+                                        biometricPromptActive.set(false)
                                         status = "فعال‌سازی اثر انگشت انجام نشد."
                                     }
                                 }
                                 override fun onAuthenticationError(code: Int, message: CharSequence) {
                                     biometricStore.clearEnrollment()
-                                    biometricPromptActive = false
+                                    biometricPromptActive.set(false)
                                     status = "ورود زیست‌سنجی فعال نشد؛ رمز اصلی همچنان در دسترس است."
                                 }
                             }
@@ -430,7 +431,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                             BiometricPrompt.CryptoObject(cipher)
                         )
                     } catch (_: Exception) {
-                        biometricPromptActive = false
+                        biometricPromptActive.set(false)
                         biometricStore.clearEnrollment()
                         status = "این دستگاه امکان فعال‌سازی امن زیست‌سنجی را فراهم نکرد."
                     }
