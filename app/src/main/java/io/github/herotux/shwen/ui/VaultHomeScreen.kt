@@ -102,6 +102,8 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var viewerFileId by remember { mutableStateOf<String?>(null) }
     var biometricAvailable by remember { mutableStateOf(false) }
     var biometricEnrolled by remember { mutableStateOf(false) }
+    var biometricPromptActive by remember { mutableStateOf(false) }
+    val currentBiometricPromptActive by rememberUpdatedState(biometricPromptActive)
     val biometricStore = remember(context) { BiometricVaultKeyStore(context.applicationContext) }
     val activity = context as? FragmentActivity
     var pendingDocumentId by remember { mutableStateOf<String?>(null) }
@@ -153,7 +155,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && !currentPickerActive) {
+            if (event == Lifecycle.Event.ON_STOP && !currentPickerActive && !currentBiometricPromptActive) {
                 if (currentDatabase != null) currentDatabase?.close() else session.close()
                 database = null
                 onLock()
@@ -403,18 +405,22 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                                     try {
                                         session.useKey { key -> biometricStore.completeEnrollment(authenticatedCipher, key) }
                                         biometricEnrolled = biometricStore.isEnrolled()
+                                        biometricPromptActive = false
                                         status = "ورود با اثر انگشت فعال شد."
                                     } catch (_: Exception) {
                                         biometricStore.clearEnrollment()
+                                        biometricPromptActive = false
                                         status = "فعال‌سازی اثر انگشت انجام نشد."
                                     }
                                 }
                                 override fun onAuthenticationError(code: Int, message: CharSequence) {
                                     biometricStore.clearEnrollment()
+                                    biometricPromptActive = false
                                     status = "ورود زیست‌سنجی فعال نشد؛ رمز اصلی همچنان در دسترس است."
                                 }
                             }
                         )
+                        biometricPromptActive = true
                         prompt.authenticate(
                             BiometricPrompt.PromptInfo.Builder()
                                 .setTitle("فعال‌سازی ورود زیست‌سنجی")
@@ -425,6 +431,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                             BiometricPrompt.CryptoObject(cipher)
                         )
                     } catch (_: Exception) {
+                        biometricPromptActive = false
                         biometricStore.clearEnrollment()
                         status = "این دستگاه امکان فعال‌سازی امن زیست‌سنجی را فراهم نکرد."
                     }
