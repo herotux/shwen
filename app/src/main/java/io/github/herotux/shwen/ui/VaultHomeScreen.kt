@@ -1,8 +1,6 @@
 package io.github.herotux.shwen.ui
 
 import android.net.Uri
-import android.content.Intent
-import androidx.core.content.FileProvider
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -210,7 +208,18 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             try {
                 val bitmap = withContext(Dispatchers.IO) {
                     attachmentStore.decryptToTemporaryFile(session, file.encryptedFileId).use { decrypted ->
-                        BitmapFactory.decodeFile(decrypted.file.absolutePath)
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(decrypted.file.absolutePath, bounds)
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@use null
+                        var sample = 1
+                        while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+                        BitmapFactory.decodeFile(
+                            decrypted.file.absolutePath,
+                            BitmapFactory.Options().apply {
+                                inSampleSize = sample
+                                inPreferredConfig = Bitmap.Config.ARGB_8888
+                            }
+                        )
                     }
                 } ?: error("تصویر قابل خواندن نیست")
                 pendingImageEdit = PendingImageEdit(bitmap, file.documentId, file.displayName, session, attachmentStore, file.id)
