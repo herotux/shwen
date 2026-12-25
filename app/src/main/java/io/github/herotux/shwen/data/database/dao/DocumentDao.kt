@@ -33,6 +33,9 @@ interface DocumentDao {
     @Update
     suspend fun update(document: DocumentEntity)
 
+    @Query("DELETE FROM documents WHERE id = :id")
+    suspend fun delete(id: String): Int
+
     @Query("UPDATE documents SET archivedAtEpochMillis = :archivedAt, updatedAtEpochMillis = :archivedAt WHERE id = :id AND archivedAtEpochMillis IS NULL")
     suspend fun archive(id: String, archivedAt: Long): Int
 
