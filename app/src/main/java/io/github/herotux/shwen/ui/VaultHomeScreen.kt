@@ -686,6 +686,8 @@ private fun DocumentsPage(
     var searchQuery by remember { mutableStateOf("") }
     var filters by remember { mutableStateOf(DocumentLibraryFilters()) }
     var showFilterSheet by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var sortBy by remember { mutableStateOf(DocumentSort.RECENTLY_UPDATED) }
     BackHandler(enabled = selectedDocumentId != null) { onBackToList() }
 
     val normalizedQuery = normalizeDocumentSearchText(searchQuery)
@@ -734,6 +736,20 @@ private fun DocumentsPage(
         }
     }
     val isSearchingOrFiltering = normalizedQuery.isNotBlank() || activeFiltersCount > 0
+    val sortedMatchingDocuments = remember(matchingDocuments, sortBy) {
+        when (sortBy) {
+            DocumentSort.RECENTLY_UPDATED -> matchingDocuments.sortedByDescending { it.updatedAtEpochMillis }
+            DocumentSort.TITLE -> matchingDocuments.sortedBy { normalizeDocumentSearchText(it.title) }
+            DocumentSort.EXPIRY -> matchingDocuments.sortedWith(compareBy<DocumentEntity, Long?>(nullsLast()) { it.expiresOnEpochDay })
+        }
+    }
+    val sortedAllDocuments = remember(documents, sortBy) {
+        when (sortBy) {
+            DocumentSort.RECENTLY_UPDATED -> documents.sortedByDescending { it.updatedAtEpochMillis }
+            DocumentSort.TITLE -> documents.sortedBy { normalizeDocumentSearchText(it.title) }
+            DocumentSort.EXPIRY -> documents.sortedWith(compareBy<DocumentEntity, Long?>(nullsLast()) { it.expiresOnEpochDay })
+        }
+    }
     val recentDocuments = remember(documents) {
         if (documents.any { it.lastViewedAtEpochMillis != null }) {
             documents.filter { it.lastViewedAtEpochMillis != null }
@@ -749,7 +765,7 @@ private fun DocumentsPage(
                 Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBackToList) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
+                IconButton(onClick = onBackToList) { Text("→", style = MaterialTheme.typography.headlineMedium) }
                 Column(Modifier.weight(1f)) {
                     Text("جزئیات مدرک", style = MaterialTheme.typography.titleLarge)
                     Text(selectedDocument.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -801,7 +817,7 @@ private fun DocumentsPage(
                 item {
                     SelectedDocumentPanel(
                         selectedDocument, files.filter { it.documentId == selectedDocument.id },
-                        session, attachmentStore, {}, onOpenImage, onEditImage, onShareImage, onDeleteImage
+                        session, attachmentStore, onBackToList, onOpenImage, onEditImage, onShareImage, onDeleteImage
                     )
                 }
                 item {
@@ -839,6 +855,14 @@ private fun DocumentsPage(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { })
             )
+            Box {
+                IconButton(onClick = { showSortMenu = true }) { Text("⇅", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
+                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                    DropdownMenuItem(text = { Text("آخرین تغییر") }, onClick = { sortBy = DocumentSort.RECENTLY_UPDATED; showSortMenu = false })
+                    DropdownMenuItem(text = { Text("نام مدرک") }, onClick = { sortBy = DocumentSort.TITLE; showSortMenu = false })
+                    DropdownMenuItem(text = { Text("تاریخ انقضا") }, onClick = { sortBy = DocumentSort.EXPIRY; showSortMenu = false })
+                }
+            }
             BadgedBox(badge = { if (activeFiltersCount > 0) Badge { Text(activeFiltersCount.toString()) } }) {
                 FilledTonalIconButton(onClick = { showFilterSheet = true }) { Text("☷", style = MaterialTheme.typography.titleLarge) }
             }
@@ -863,7 +887,7 @@ private fun DocumentsPage(
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
-                    items(matchingDocuments, key = { it.id }) { document ->
+                    items(sortedMatchingDocuments, key = { it.id }) { document ->
                         DocumentLibraryRow(
                             document, files.filter { it.documentId == document.id },
                             people.firstOrNull { it.id == document.ownerPersonId }?.displayName,
@@ -904,7 +928,7 @@ private fun DocumentsPage(
                     )
                 }
                 item { LibrarySectionHeader("همه مدارک", "${documents.size} مدرک") }
-                items(documents.sortedByDescending { it.updatedAtEpochMillis }, key = { "all-${it.id}" }) { document ->
+                items(sortedAllDocuments, key = { "all-${it.id}" }) { document ->
                     DocumentLibraryRow(
                         document, files.filter { it.documentId == document.id },
                         people.firstOrNull { it.id == document.ownerPersonId }?.displayName,
@@ -931,6 +955,7 @@ private fun DocumentsPage(
 }
 
 private enum class DocumentExpiryFilter { ALL, EXPIRED, EXPIRING_SOON, VALID }
+private enum class DocumentSort { RECENTLY_UPDATED, TITLE, EXPIRY }
 
 private data class DocumentLibraryFilters(
     val ownerId: String? = null,
