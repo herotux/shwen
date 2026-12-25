@@ -8,6 +8,8 @@ import io.github.herotux.shwen.data.database.dao.DocumentDao
 import io.github.herotux.shwen.data.database.dao.DocumentTypeDao
 import io.github.herotux.shwen.data.database.dao.DocumentFileDao
 import io.github.herotux.shwen.data.database.dao.PersonDao
+import io.github.herotux.shwen.data.database.dao.PersonFieldDao
+import io.github.herotux.shwen.data.database.dao.BankCardDao
 import io.github.herotux.shwen.security.VaultSession
 import java.io.File
 
@@ -27,6 +29,12 @@ class VaultDatabaseHandle private constructor(
 ) : AutoCloseable {
     private val lock = Any()
     private var closed = false
+
+    val personFields: PersonFieldDao
+        get() = synchronized(lock) { checkOpen(); database.personFieldDao() }
+
+    val bankCards: BankCardDao
+        get() = synchronized(lock) { checkOpen(); database.bankCardDao() }
 
     val people: PersonDao
         get() = synchronized(lock) {
@@ -71,6 +79,21 @@ class VaultDatabaseHandle private constructor(
     }
 
     companion object {
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE people ADD COLUMN firstName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE people ADD COLUMN lastName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE people ADD COLUMN nationalId TEXT")
+                db.execSQL("ALTER TABLE people ADD COLUMN birthCertificateNumber TEXT")
+                db.execSQL("ALTER TABLE people ADD COLUMN birthDateEpochDay INTEGER")
+                db.execSQL("CREATE TABLE IF NOT EXISTS person_fields (id TEXT NOT NULL, personId TEXT NOT NULL, fieldKey TEXT NOT NULL, displayLabel TEXT NOT NULL, value TEXT NOT NULL, sortOrder INTEGER NOT NULL, fieldType TEXT NOT NULL DEFAULT 'TEXT', PRIMARY KEY(id), FOREIGN KEY(personId) REFERENCES people(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_person_fields_personId_fieldKey ON person_fields(personId, fieldKey)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_person_fields_personId_sortOrder ON person_fields(personId, sortOrder)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS bank_cards (id TEXT NOT NULL, personId TEXT NOT NULL, bankCode TEXT NOT NULL, bankName TEXT NOT NULL, cardNumber TEXT NOT NULL, holderName TEXT NOT NULL, iban TEXT, accountNumber TEXT, createdAtEpochMillis INTEGER NOT NULL, updatedAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(id), FOREIGN KEY(personId) REFERENCES people(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bank_cards_personId_createdAtEpochMillis ON bank_cards(personId, createdAtEpochMillis)")
+            }
+        }
+
         private val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE people ADD COLUMN profileImageEncryptedId TEXT")
@@ -137,7 +160,7 @@ class VaultDatabaseHandle private constructor(
                     databaseFile.absolutePath
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     // Avoid persistent WAL/SHM sidecars until their on-device
                     // confidentiality and lock cleanup are explicitly verified.
                     .setJournalMode(androidx.room.RoomDatabase.JournalMode.TRUNCATE)
