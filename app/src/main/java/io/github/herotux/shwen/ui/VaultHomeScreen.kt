@@ -425,6 +425,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 onAdd = { showDocumentDialog = true }, onAttach = ::pickFile,
                 selectedDocumentId = selectedDocumentId, onOpenImage = { viewerFileId = it },
                 onAddContent = { addingContentDocumentId = it },
+                onFieldActions = { selectedFieldForActions = it },
                 personName = people.firstOrNull { it.id == selectedPersonId }?.displayName,
                 onClearPerson = { selectedPersonId = null },
                 onSelectDocument = { doc -> selectedDocumentId = doc.id; markDocumentViewed(doc) },
@@ -832,6 +833,7 @@ private fun DocumentsPage(
     session: VaultSession, attachmentStore: EncryptedAttachmentStore, onAdd: () -> Unit,
     onAttach: (String) -> Unit, selectedDocumentId: String?, onOpenImage: (String) -> Unit,
     onAddContent: (String) -> Unit,
+    onFieldActions: (DocumentFieldEntity) -> Unit,
     personName: String?, onClearPerson: () -> Unit,
     onSelectDocument: (DocumentEntity) -> Unit, onBackToList: () -> Unit,
     onToggleFavorite: (DocumentEntity) -> Unit,
@@ -1024,7 +1026,7 @@ private fun DocumentsPage(
                                     }) { Text("اشتراک") }
                                 }
                                 visibleFields.forEach { field ->
-                                    Card(Modifier.fillMaxWidth().clickable { selectedFieldForActions = field }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large) {
+                                    Card(Modifier.fillMaxWidth().clickable { onFieldActions(field) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large) {
                                         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(field.displayLabel.ifBlank { field.fieldKey }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Text(field.value, style = MaterialTheme.typography.bodyLarge)
