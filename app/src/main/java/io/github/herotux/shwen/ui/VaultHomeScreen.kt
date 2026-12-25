@@ -579,7 +579,7 @@ private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDi
                 OutlinedTextField(tagsInput, { tagsInput = it }, modifier = Modifier.fillMaxWidth(), label = { Text("برچسب‌ها") }, placeholder = { Text("مثلاً هویتی، شخصی، مهم") }, supportingText = { Text("برچسب‌ها را با ویرگول از هم جدا کن.") })
                 Box {
                     OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(people.firstOrNull { it.id == ownerId }?.displayName ?: "بدون تعیین صاحب مدرک")
+                        ActionButtonText(people.firstOrNull { it.id == ownerId }?.displayName ?: "بدون تعیین صاحب مدرک")
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("بدون تعیین صاحب مدرک") }, onClick = { ownerId = null; menu = false })
@@ -710,7 +710,7 @@ private fun DocumentDeckCard(document: DocumentEntity, fileCount: Int, selected:
 
 @Composable
 private fun SelectedDocumentPanel(document: DocumentEntity, files: List<DocumentFileEntity>, session: VaultSession, attachmentStore: EncryptedAttachmentStore, onOpenAll: () -> Unit, onOpenImage: (String) -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.extraLarge) {
+    Card(modifier = Modifier.animateContentSize(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("مدرک انتخاب‌شده", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text(document.title, style = MaterialTheme.typography.headlineSmall)
