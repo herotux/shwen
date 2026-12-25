@@ -217,7 +217,7 @@ fun VaultGateScreen(appearanceMode: String, onAppearanceModeChange: (String) -> 
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = Color.White, unfocusedLabelColor = Color.LightGray, focusedBorderColor = Color.White, unfocusedBorderColor = Color.LightGray, cursorColor = Color.White)
+                    colors = OutlinedTextFieldDefaults.colors()
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
