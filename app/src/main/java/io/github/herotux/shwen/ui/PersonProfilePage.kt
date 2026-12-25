@@ -78,9 +78,9 @@ fun PersonProfilePage(
                 recognizer.process(image)
                     .addOnSuccessListener { result ->
                         val text = result.text
-                        val card = Regex("(?<!\\\\d)(?:\\\\d[ \\\\-]?){15}\\\\d(?!\\\\d)")
+                        val card = Regex("(?<!\\d)(?:\\d[ \\-]?){15}\\d(?!\\d)")
                             .find(text)?.value?.let { BankCardRules.normalizeDigits(it).filter(Char::isDigit) }.orEmpty()
-                        val iban = Regex("(?i)IR[ \\\\-]*\\\\d(?:[ \\\\-]*\\\\d){23}")
+                        val iban = Regex("(?i)IR[ \\-]*\\d(?:[ \\-]*\\d){23}")
                             .find(text)?.value?.let { BankCardRules.normalizeIban(it) }.orEmpty()
                         scannedCardNumber = card
                         scannedIban = iban
@@ -104,6 +104,10 @@ fun PersonProfilePage(
                     }
             } catch (_: Exception) {
                 scanStatus = "بازکردن تصویر اسکن‌شده ناموفق بود."
+                scanFile?.delete()
+                scanFile = null
+                scanUri = null
+            }
         } else {
             scanFile?.delete()
             scanFile = null
