@@ -80,10 +80,17 @@ fun PersonProfilePage(
                 recognizer.process(image)
                     .addOnSuccessListener { result ->
                         val text = result.text
+                        val normalizedText = text.map { ch ->
+                            when (ch) {
+                                in '۰'..'۹' -> ('0'.code + ch.code - '۰'.code).toChar()
+                                in '٠'..'٩' -> ('0'.code + ch.code - '٠'.code).toChar()
+                                else -> ch
+                            }
+                        }.joinToString("")
                         val card = Regex("(?<!\\d)(?:\\d[ \\-]?){15}\\d(?!\\d)")
-                            .find(text)?.value?.let { BankCardRules.normalizeDigits(it).filter(Char::isDigit) }.orEmpty()
+                            .find(normalizedText)?.value?.let { BankCardRules.normalizeDigits(it).filter(Char::isDigit) }.orEmpty()
                         val iban = Regex("(?i)IR[ \\-]*\\d(?:[ \\-]*\\d){23}")
-                            .find(text)?.value?.let { BankCardRules.normalizeIban(it) }.orEmpty()
+                            .find(normalizedText)?.value?.let { BankCardRules.normalizeIban(it) }.orEmpty()
                         scannedCardNumber = card
                         scannedIban = iban
                         scanStatus = if (card.isNotBlank() || iban.isNotBlank()) {
