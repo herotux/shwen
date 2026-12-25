@@ -12,7 +12,7 @@ object BankCardRules {
     private val banks = listOf(
         BankIdentity("blubank", "بلوبانک", 0xFF004B87, listOf("62198618", "62198619"), listOf("056")),
         BankIdentity("melli", "بانک ملی ایران", 0xFF0284C7, listOf("603799", "170019"), listOf("017")),
-        BankIdentity("sepah", "بانک سپه", 0xFFD97706, listOf("589210", "627381", "639599", "504172"), listOf("015")),
+        BankIdentity("sepah", "بانک سپه", 0xFFD97706, listOf("589210", "627381", "639599"), listOf("015")),
         BankIdentity("mellat", "بانک ملت", 0xFFDC2626, listOf("610433", "991975"), listOf("012")),
         BankIdentity("saderat", "بانک صادرات ایران", 0xFF1E3A8A, listOf("603769", "903769"), listOf("019")),
         BankIdentity("tejarat", "بانک تجارت", 0xFF2563EB, listOf("585983", "627353"), listOf("018")),
