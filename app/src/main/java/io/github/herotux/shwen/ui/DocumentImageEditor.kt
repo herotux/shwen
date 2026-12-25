@@ -132,21 +132,37 @@ fun DocumentImageEditor(
                             )
                             Canvas(
                                 Modifier.fillMaxSize().pointerInput(corners, imageWidth, imageHeight) {
-                                    detectDragGestures { change, drag ->
-                                        val scaleX = size.width.toFloat() / bitmap.width
-                                        val scaleY = size.height.toFloat() / bitmap.height
-                                        val current = corners.toMutableList()
-                                        val active = current.indices.minByOrNull { index ->
-                                            hypot(
-                                                current[index].x * scaleX - change.position.x,
-                                                current[index].y * scaleY - change.position.y
+                                    var activeCorner = -1
+                                    detectDragGestures(
+                                        onDragStart = { touch ->
+                                            val scaleX = size.width.toFloat() / bitmap.width
+                                            val scaleY = size.height.toFloat() / bitmap.height
+                                            activeCorner = corners.indices.minByOrNull { index ->
+                                                hypot(
+                                                    corners[index].x * scaleX - touch.x,
+                                                    corners[index].y * scaleY - touch.y
+                                                )
+                                            } ?: -1
+                                            val hitRadius = 36.dp.toPx()
+                                            if (activeCorner >= 0) {
+                                                val point = corners[activeCorner]
+                                                if (hypot(point.x.toFloat() * scaleX - touch.x, point.y.toFloat() * scaleY - touch.y) > hitRadius) activeCorner = -1
+                                            }
+                                        },
+                                        onDragEnd = { activeCorner = -1 },
+                                        onDragCancel = { activeCorner = -1 }
+                                    ) { change, drag ->
+                                        if (activeCorner >= 0) {
+                                            val scaleX = size.width.toFloat() / bitmap.width
+                                            val scaleY = size.height.toFloat() / bitmap.height
+                                            val current = corners.toMutableList()
+                                            current[activeCorner] = Point(
+                                                (current[activeCorner].x + drag.x / scaleX).coerceIn(0.0, (bitmap.width - 1).toDouble()),
+                                                (current[activeCorner].y + drag.y / scaleY).coerceIn(0.0, (bitmap.height - 1).toDouble())
                                             )
-                                        } ?: 0
-                                        current[active] = Point(
-                                            (current[active].x + drag.x / scaleX).coerceIn(0.0, (bitmap.width - 1).toDouble()),
-                                            (current[active].y + drag.y / scaleY).coerceIn(0.0, (bitmap.height - 1).toDouble())
-                                        )
-                                        corners = current
+                                            corners = current
+                                            change.consume()
+                                        }
                                     }
                                 }
                             ) {
@@ -155,8 +171,8 @@ fun DocumentImageEditor(
                                 }
                                 for (index in 0..3) drawLine(Color(0xFFB69A6B), points[index], points[(index + 1) % 4], strokeWidth = 3.dp.toPx())
                                 points.forEach {
-                                    drawCircle(Color.White, 12.dp.toPx(), it)
-                                    drawCircle(Color(0xFF23483D), 7.dp.toPx(), it)
+                                    drawCircle(Color.White, 18.dp.toPx(), it)
+                                    drawCircle(Color(0xFF23483D), 11.dp.toPx(), it)
                                 }
                             }
                         }
