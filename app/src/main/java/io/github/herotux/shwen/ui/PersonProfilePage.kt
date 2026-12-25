@@ -204,7 +204,6 @@ fun PersonProfilePage(
                 onAddBankCard(BankCardEntity(UUID.randomUUID().toString(), person.id, bank.code, bank.name, BankCardRules.normalizeDigits(number).filter(Char::isDigit), holder.trim(), iban.trim().takeIf(String::isNotBlank)?.let(BankCardRules::normalizeIban), account.trim().takeIf(String::isNotBlank), now, now), null)
                 showCardDialog = false
             }
-            }
         )
     }
 }
