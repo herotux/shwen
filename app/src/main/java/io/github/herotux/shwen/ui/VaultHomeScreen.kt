@@ -347,7 +347,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 modifier = Modifier.padding(padding), people = people, documents = documents, files = files, session = session, attachmentStore = attachmentStore, status = status,
                 onDocuments = { tab = VaultTab.DOCUMENTS }, onFamily = { tab = VaultTab.FAMILY },
                 onAddDocument = { showDocumentDialog = true }, onAddPerson = { showPersonDialog = true }, onLock = ::lockVault,
-                onSearch = { tab = VaultTab.DOCUMENTS }, onOpenImage = { viewerFileId = it }, onMarkViewed = ::markDocumentViewed,
+                onSearch = { tab = VaultTab.DOCUMENTS }, onOpenImage = { viewerFileId = it },
                 onOpenDocument = { doc -> selectedPersonId = null; selectedDocumentId = doc.id; tab = VaultTab.DOCUMENTS; markDocumentViewed(doc) }
             )
             VaultTab.DOCUMENTS -> DocumentsPage(
@@ -604,7 +604,7 @@ private fun DashboardPage(
     modifier: Modifier, people: List<PersonEntity>, documents: List<DocumentEntity>, files: List<DocumentFileEntity>,
     session: VaultSession, attachmentStore: EncryptedAttachmentStore,
     status: String, onDocuments: () -> Unit, onFamily: () -> Unit, onAddDocument: () -> Unit, onAddPerson: () -> Unit, onLock: () -> Unit,
-    onSearch: () -> Unit, onOpenImage: (String) -> Unit, onMarkViewed: (DocumentEntity) -> Unit,
+    onSearch: () -> Unit, onOpenImage: (String) -> Unit,
     onOpenDocument: (DocumentEntity) -> Unit
 ) {
     var selectedDeckDocumentId by remember { mutableStateOf<String?>(null) }
@@ -681,7 +681,7 @@ private fun DashboardPage(
                         DocumentDeckCard(
                             doc, files.count { it.documentId == doc.id }, selectedDeckDocumentId == doc.id,
                             cover, session, attachmentStore,
-                            onSelect = { selectedDeckDocumentId = doc.id; onMarkViewed(doc); onOpenDocument(doc) },
+                            onSelect = { selectedDeckDocumentId = doc.id; onOpenDocument(doc) },
                             onOpenImage = { cover?.let { onOpenImage(it.id) } }
                         )
                     }
