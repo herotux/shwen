@@ -456,7 +456,16 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             initialFileId = imageId,
             session = session,
             attachmentStore = attachmentStore,
-            onDismiss = { viewerFileId = null }
+            onDismiss = { viewerFileId = null },
+            onEdit = {
+                viewerFileId = null
+                files.firstOrNull { it.id == imageId }?.let(::editImage)
+            },
+            onShare = { files.firstOrNull { it.id == imageId }?.let(::shareImage) },
+            onDelete = {
+                viewerFileId = null
+                files.firstOrNull { it.id == imageId }?.let { deletingFile = it }
+            }
         )
     }
     pendingImageEdit?.let { edit ->
