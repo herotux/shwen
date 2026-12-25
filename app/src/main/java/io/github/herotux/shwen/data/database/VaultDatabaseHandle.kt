@@ -71,6 +71,15 @@ class VaultDatabaseHandle private constructor(
     }
 
     companion object {
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE documents ADD COLUMN isFavorite INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE documents ADD COLUMN lastViewedAtEpochMillis INTEGER")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_documents_isFavorite_updatedAtEpochMillis ON documents(isFavorite, updatedAtEpochMillis)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_documents_lastViewedAtEpochMillis ON documents(lastViewedAtEpochMillis)")
+            }
+        }
+
         private val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE documents ADD COLUMN tagsText TEXT NOT NULL DEFAULT '[]'")
@@ -108,7 +117,7 @@ class VaultDatabaseHandle private constructor(
                     databaseFile.absolutePath
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     // Avoid persistent WAL/SHM sidecars until their on-device
                     // confidentiality and lock cleanup are explicitly verified.
                     .setJournalMode(androidx.room.RoomDatabase.JournalMode.TRUNCATE)
