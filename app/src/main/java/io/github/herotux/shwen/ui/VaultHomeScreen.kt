@@ -4,6 +4,7 @@ import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -41,8 +42,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.herotux.shwen.data.attachment.EncryptedAttachmentStore
 import io.github.herotux.shwen.data.database.VaultDatabaseHandle
 import io.github.herotux.shwen.data.database.entity.DocumentEntity
+import io.github.herotux.shwen.data.database.entity.DocumentFieldEntity
 import io.github.herotux.shwen.data.database.entity.DocumentFileEntity
 import io.github.herotux.shwen.data.database.entity.DocumentTypeEntity
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import io.github.herotux.shwen.data.database.entity.PersonEntity
 import io.github.herotux.shwen.security.BiometricVaultKeyStore
 import io.github.herotux.shwen.security.VaultSession
@@ -79,6 +84,8 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
     var people by remember { mutableStateOf(emptyList<PersonEntity>()) }
     var documents by remember { mutableStateOf(emptyList<DocumentEntity>()) }
     var files by remember { mutableStateOf(emptyList<DocumentFileEntity>()) }
+    var documentTypes by remember { mutableStateOf(emptyList<DocumentTypeEntity>()) }
+    var documentFields by remember { mutableStateOf(emptyMap<String, List<DocumentFieldEntity>>()) }
     var status by remember { mutableStateOf("در حال آماده‌سازی گاوصندوق…") }
     var tab by remember { mutableStateOf(VaultTab.HOME) }
     var showDocumentDialog by remember { mutableStateOf(false) }
@@ -133,7 +140,15 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         launch { db.people.observeActive().collect { people = it } }
         launch { db.documents.observeActive().collect { documents = it } }
         launch { db.documentFiles.observeAll().collect { files = it } }
+        launch { db.documentTypes.observeAll().collect { documentTypes = it } }
     }
+    LaunchedEffect(database, documents) {
+        val db = database ?: return@LaunchedEffect
+        documentFields = withContext(Dispatchers.IO) {
+            db.documents.fieldsForAllDocuments().groupBy { it.documentId }
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP && !currentPickerActive) {
@@ -273,6 +288,29 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             }
         }
     }
+    fun markDocumentViewed(document: DocumentEntity) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val db = database ?: return@withContext
+                    db.documents.update(document.copy(lastViewedAtEpochMillis = System.currentTimeMillis()))
+                }
+            } catch (_: Exception) { }
+        }
+    }
+    fun toggleDocumentFavorite(document: DocumentEntity) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val db = database ?: error("گاوصندوق قفل است")
+                    db.documents.update(document.copy(isFavorite = !document.isFavorite, updatedAtEpochMillis = System.currentTimeMillis()))
+                }
+            } catch (_: Exception) {
+                status = "تغییر وضعیت نشان‌کردن مدرک انجام نشد."
+            }
+        }
+    }
+
     fun lockVault() {
         database?.close()
         database = null
@@ -311,11 +349,15 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
             VaultTab.DOCUMENTS -> DocumentsPage(
                 modifier = Modifier.padding(padding),
                 documents = documents.filter { selectedPersonId == null || it.ownerPersonId == selectedPersonId },
-                files = files, session = session, attachmentStore = attachmentStore,
+                files = files, people = people, documentTypes = documentTypes, documentFields = documentFields,
+                session = session, attachmentStore = attachmentStore,
                 onAdd = { showDocumentDialog = true }, onAttach = ::pickFile,
                 selectedDocumentId = selectedDocumentId, onOpenImage = { viewerFileId = it },
                 personName = people.firstOrNull { it.id == selectedPersonId }?.displayName,
                 onClearPerson = { selectedPersonId = null },
+                onSelectDocument = { doc -> selectedDocumentId = doc.id; markDocumentViewed(doc) },
+                onBackToList = { selectedDocumentId = null },
+                onToggleFavorite = ::toggleDocumentFavorite,
                 onEditDocument = { editingDocument = it }, onDeleteDocument = { deletingDocument = it },
                 onEditImage = ::editImage, onShareImage = ::shareImage, onDeleteImage = { deletingFile = it }
             )
@@ -629,62 +671,261 @@ private fun DashboardPage(
 @Composable
 private fun DocumentsPage(
     modifier: Modifier, documents: List<DocumentEntity>, files: List<DocumentFileEntity>,
+    people: List<PersonEntity>, documentTypes: List<DocumentTypeEntity>,
+    documentFields: Map<String, List<DocumentFieldEntity>>,
     session: VaultSession, attachmentStore: EncryptedAttachmentStore, onAdd: () -> Unit,
     onAttach: (String) -> Unit, selectedDocumentId: String?, onOpenImage: (String) -> Unit,
     personName: String?, onClearPerson: () -> Unit,
+    onSelectDocument: (DocumentEntity) -> Unit, onBackToList: () -> Unit,
+    onToggleFavorite: (DocumentEntity) -> Unit,
     onEditDocument: (DocumentEntity) -> Unit, onDeleteDocument: (DocumentEntity) -> Unit,
     onEditImage: (DocumentFileEntity) -> Unit, onShareImage: (DocumentFileEntity) -> Unit,
     onDeleteImage: (DocumentFileEntity) -> Unit
 ) {
-    Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        PageHeader(if (personName == null) "مدارک" else "مدارک $personName", if (personName == null) "همه اسناد و فایل‌های مهم شما" else "مدارک ثبت‌شده به نام این عضو")
-        if (personName != null) TextButton(onClick = onClearPerson) { Text("نمایش همه مدارک") }
-        if (documents.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                EmptyState("هنوز مدرکی نداری", "مدارک هویتی و فایل‌های مهم را اینجا نگهداری کن.", "افزودن مدرک", onAdd)
+    var searchQuery by remember { mutableStateOf("") }
+    var filters by remember { mutableStateOf(DocumentLibraryFilters()) }
+    var showFilterSheet by remember { mutableStateOf(false) }
+    BackHandler(enabled = selectedDocumentId != null) { onBackToList() }
+
+    val normalizedQuery = normalizeDocumentSearchText(searchQuery)
+    val today = remember { java.time.LocalDate.now().toEpochDay() }
+    val documentById = remember(documents) { documents.associateBy { it.id } }
+    val activeFiltersCount = filters.activeCount()
+    val matchingDocuments = remember(
+        documents, files, people, documentTypes, documentFields, normalizedQuery, filters, today
+    ) {
+        documents.filter { document ->
+            val owner = people.firstOrNull { it.id == document.ownerPersonId }
+            val type = documentTypes.firstOrNull { it.id == document.documentTypeId }
+            val attachments = files.filter { it.documentId == document.id }
+            val fields = documentFields[document.id].orEmpty()
+            val searchable = normalizeDocumentSearchText(
+                listOfNotNull(
+                    document.title, document.documentNumber, document.issuer, document.notes,
+                    document.tagsText, owner?.displayName, type?.displayName, type?.categoryKey,
+                    document.issuedOnEpochDay?.let(ShwenPersianDate::formatEpochDay),
+                    document.expiresOnEpochDay?.let(ShwenPersianDate::formatEpochDay)
+                ).plus(fields.flatMap { listOf(it.fieldKey, it.displayLabel, it.value) })
+                    .plus(attachments.flatMap { listOf(it.displayName, it.mimeType) })
+                    .joinToString(" ")
+            )
+            val queryMatches = normalizedQuery.isBlank() ||
+                normalizedQuery.split(Regex("\\s+")).filter(String::isNotBlank).all(searchable::contains)
+            val ownerMatches = filters.ownerId == null || document.ownerPersonId == filters.ownerId
+            val typeMatches = filters.typeId == null || document.documentTypeId == filters.typeId
+            val categoryMatches = filters.categoryKey == null || type?.categoryKey == filters.categoryKey
+            val tagMatches = filters.tagQuery.isBlank() ||
+                decodeDocumentTags(document.tagsText).any {
+                    normalizeDocumentSearchText(it).contains(normalizeDocumentSearchText(filters.tagQuery))
+                }
+            val favoriteMatches = !filters.favoritesOnly || document.isFavorite
+            val imageMatches = !filters.imagesOnly || attachments.any { it.mimeType.startsWith("image/") }
+            val filesMatches = !filters.withFilesOnly || attachments.isNotEmpty()
+            val expiryMatches = when (filters.expiry) {
+                DocumentExpiryFilter.ALL -> true
+                DocumentExpiryFilter.EXPIRED -> document.expiresOnEpochDay != null && document.expiresOnEpochDay < today
+                DocumentExpiryFilter.EXPIRING_SOON -> document.expiresOnEpochDay != null &&
+                    document.expiresOnEpochDay >= today && document.expiresOnEpochDay <= today + 30
+                DocumentExpiryFilter.VALID -> document.expiresOnEpochDay == null || document.expiresOnEpochDay > today + 30
             }
-        } else {
-            selectedDocumentId?.let { id -> documents.firstOrNull { it.id == id }?.let { selected ->
-                SelectedDocumentPanel(selected, files.filter { it.documentId == selected.id }, session, attachmentStore, {}, onOpenImage, onEditImage, onShareImage, onDeleteImage)
-            } }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item { Text("${documents.size} مدرک ثبت‌شده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                items(documents, key = { it.id }) { doc ->
-                    val attached = files.filter { it.documentId == doc.id }
-                    val cover = attached.firstOrNull { it.mimeType.startsWith("image/") }
-                    var actionsExpanded by remember(doc.id) { mutableStateOf(false) }
+            queryMatches && ownerMatches && typeMatches && categoryMatches && tagMatches &&
+                favoriteMatches && imageMatches && filesMatches && expiryMatches
+        }
+    }
+    val isSearchingOrFiltering = normalizedQuery.isNotBlank() || activeFiltersCount > 0
+    val recentDocuments = remember(documents) {
+        if (documents.any { it.lastViewedAtEpochMillis != null }) {
+            documents.filter { it.lastViewedAtEpochMillis != null }
+                .sortedByDescending { it.lastViewedAtEpochMillis }.take(5)
+        } else documents.sortedByDescending { it.createdAtEpochMillis }.take(5)
+    }
+    val favoriteDocuments = remember(documents) { documents.filter { it.isFavorite }.sortedByDescending { it.updatedAtEpochMillis }.take(6) }
+    val selectedDocument = selectedDocumentId?.let(documentById::get)
+
+    if (selectedDocument != null) {
+        Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBackToList) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
+                Column(Modifier.weight(1f)) {
+                    Text("جزئیات مدرک", style = MaterialTheme.typography.titleLarge)
+                    Text(selectedDocument.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = { onToggleFavorite(selectedDocument) }) {
+                    Text(if (selectedDocument.isFavorite) "★" else "☆", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                var detailMenu by remember(selectedDocument.id) { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { detailMenu = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
+                    DropdownMenu(expanded = detailMenu, onDismissRequest = { detailMenu = false }) {
+                        DropdownMenuItem(text = { Text("ویرایش مدرک") }, onClick = { detailMenu = false; onEditDocument(selectedDocument) })
+                        DropdownMenuItem(text = { Text("حذف مدرک", color = MaterialTheme.colorScheme.error) }, onClick = { detailMenu = false; onDeleteDocument(selectedDocument) })
+                    }
+                }
+            }
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 24.dp)
+            ) {
+                item {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(doc.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Box {
-                                    IconButton(onClick = { actionsExpanded = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
-                                    DropdownMenu(expanded = actionsExpanded, onDismissRequest = { actionsExpanded = false }) {
-                                        DropdownMenuItem(text = { Text("ویرایش مدرک") }, onClick = { actionsExpanded = false; onEditDocument(doc) })
-                                        DropdownMenuItem(text = { Text("حذف مدرک", color = MaterialTheme.colorScheme.error) }, onClick = { actionsExpanded = false; onDeleteDocument(doc) })
-                                    }
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(selectedDocument.title, style = MaterialTheme.typography.headlineSmall)
+                            Text(
+                                listOfNotNull(
+                                    people.firstOrNull { it.id == selectedDocument.ownerPersonId }?.displayName,
+                                    documentTypes.firstOrNull { it.id == selectedDocument.documentTypeId }?.displayName
+                                ).joinToString("  ·  ").ifBlank { "مدرک شخصی" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (!selectedDocument.documentNumber.isNullOrBlank()) Text("شماره: ${selectedDocument.documentNumber}", style = MaterialTheme.typography.bodyMedium)
+                            if (!selectedDocument.issuer.isNullOrBlank()) Text("صادرکننده: ${selectedDocument.issuer}", style = MaterialTheme.typography.bodySmall)
+                            if (selectedDocument.issuedOnEpochDay != null) Text("تاریخ صدور: ${ShwenPersianDate.formatEpochDay(selectedDocument.issuedOnEpochDay)}", style = MaterialTheme.typography.bodySmall)
+                            if (selectedDocument.expiresOnEpochDay != null) Text("تاریخ انقضا: ${ShwenPersianDate.formatEpochDay(selectedDocument.expiresOnEpochDay)}", style = MaterialTheme.typography.bodySmall)
+                            DocumentTagRow(selectedDocument)
+                            documentFields[selectedDocument.id].orEmpty().forEach { field ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(field.displayLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(field.value, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
-                            if (cover != null) {
-                                AttachmentImageThumbnail(
-                                    cover, session, attachmentStore,
-                                    onClick = { onOpenImage(cover.id) },
-                                    width = 300.dp, height = 184.dp
-                                )
-                            }
-                            DocumentRow(doc, attached.size, null)
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (attached.isEmpty()) "بدون فایل پیوست" else "${attached.size} فایل رمزگذاری‌شده", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                TextButton(onClick = { onAttach(doc.id) }) { ActionButtonText("افزودن فایل") }
-                            }
-                            DocumentTagRow(doc)
-                            AttachmentGallery(attached, session, attachmentStore, onOpenImage, onEditImage, onShareImage, onDeleteImage)
+                            if (!selectedDocument.notes.isNullOrBlank()) Text(selectedDocument.notes, style = MaterialTheme.typography.bodySmall)
                         }
+                    }
+                }
+                item {
+                    SelectedDocumentPanel(
+                        selectedDocument, files.filter { it.documentId == selectedDocument.id },
+                        session, attachmentStore, {}, onOpenImage, onEditImage, onShareImage, onDeleteImage
+                    )
+                }
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = { onAttach(selectedDocument.id) }, modifier = Modifier.weight(1f)) { ActionButtonText("افزودن فایل") }
+                        Button(onClick = { onEditDocument(selectedDocument) }, modifier = Modifier.weight(1f)) { ActionButtonText("ویرایش مدرک") }
                     }
                 }
             }
         }
+        return
+    }
+
+    Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                PageHeader(if (personName == null) "مدارک" else "مدارک ${personName}", if (personName == null) "کتابخانه امن اسناد خانواده" else "مدارک ثبت‌شده به نام این عضو")
+            }
+            if (personName != null) {
+                TextButton(onClick = onClearPerson) { ActionButtonText("همه مدارک") }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                shape = MaterialTheme.shapes.large,
+                placeholder = { Text("جست‌وجوی عنوان، شماره، صاحب مدرک…") },
+                leadingIcon = { Text("⌕", style = MaterialTheme.typography.titleLarge) },
+                trailingIcon = {
+                    if (searchQuery.isNotBlank()) IconButton(onClick = { searchQuery = "" }) { Text("×") }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { })
+            )
+            BadgedBox(badge = { if (activeFiltersCount > 0) Badge { Text(activeFiltersCount.toString()) } }) {
+                FilledTonalIconButton(onClick = { showFilterSheet = true }) { Text("☷", style = MaterialTheme.typography.titleLarge) }
+            }
+        }
+        if (activeFiltersCount > 0 || searchQuery.isNotBlank()) {
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${matchingDocuments.size} نتیجه", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                TextButton(onClick = { searchQuery = ""; filters = DocumentLibraryFilters() }) { ActionButtonText("پاک‌کردن جست‌وجو و فیلتر") }
+            }
+        } else {
+            Text("${documents.size} مدرک در گاوصندوق", modifier = Modifier.padding(top = 5.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        if (documents.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                EmptyState("هنوز مدرکی نداری", "مدارک هویتی و فایل‌های مهم را اینجا نگهداری کن.", "افزودن مدرک", onAdd)
+            }
+        } else if (isSearchingOrFiltering) {
+            if (matchingDocuments.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    EmptyState("نتیجه‌ای پیدا نشد", "عبارت جست‌وجو یا فیلترها را تغییر بده.", "پاک‌کردن فیلترها") { searchQuery = ""; filters = DocumentLibraryFilters() }
+                }
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
+                    items(matchingDocuments, key = { it.id }) { document ->
+                        DocumentLibraryRow(
+                            document, files.filter { it.documentId == document.id },
+                            people.firstOrNull { it.id == document.ownerPersonId }?.displayName,
+                            documentTypes.firstOrNull { it.id == document.documentTypeId }?.displayName,
+                            session, attachmentStore,
+                            onClick = { onSelectDocument(document) },
+                            onToggleFavorite = { onToggleFavorite(document) }
+                        )
+                    }
+                }
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)) {
+                if (favoriteDocuments.isNotEmpty()) {
+                    item { LibrarySectionHeader("نشان‌شده‌ها", "مدارک مهم و دسترسی سریع") }
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(vertical = 2.dp)) {
+                            items(favoriteDocuments, key = { it.id }) { document ->
+                                FavoriteDocumentTile(
+                                    document, files.firstOrNull { it.documentId == document.id && it.mimeType.startsWith("image/") },
+                                    session, attachmentStore,
+                                    onClick = { onSelectDocument(document) },
+                                    onToggleFavorite = { onToggleFavorite(document) }
+                                )
+                            }
+                        }
+                    }
+                }
+                item { LibrarySectionHeader(if (recentDocuments.any { it.lastViewedAtEpochMillis != null }) "اخیراً بازشده" else "تازه اضافه‌شده", "آخرین مدارکی که به آن‌ها نیاز داشتی") }
+                items(recentDocuments, key = { "recent-${it.id}" }) { document ->
+                    DocumentLibraryRow(
+                        document, files.filter { it.documentId == document.id },
+                        people.firstOrNull { it.id == document.ownerPersonId }?.displayName,
+                        documentTypes.firstOrNull { it.id == document.documentTypeId }?.displayName,
+                        session, attachmentStore,
+                        onClick = { onSelectDocument(document) },
+                        onToggleFavorite = { onToggleFavorite(document) }
+                    )
+                }
+                item { LibrarySectionHeader("همه مدارک", "${documents.size} مدرک") }
+                items(documents.sortedByDescending { it.updatedAtEpochMillis }, key = { "all-${it.id}" }) { document ->
+                    DocumentLibraryRow(
+                        document, files.filter { it.documentId == document.id },
+                        people.firstOrNull { it.id == document.ownerPersonId }?.displayName,
+                        documentTypes.firstOrNull { it.id == document.documentTypeId }?.displayName,
+                        session, attachmentStore,
+                        onClick = { onSelectDocument(document) },
+                        onToggleFavorite = { onToggleFavorite(document) }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showFilterSheet) {
+        DocumentFilterSheet(
+            filters = filters,
+            people = people,
+            types = documentTypes,
+            onChange = { filters = it },
+            onClear = { filters = DocumentLibraryFilters() },
+            onDismiss = { showFilterSheet = false }
+        )
     }
 }
 
