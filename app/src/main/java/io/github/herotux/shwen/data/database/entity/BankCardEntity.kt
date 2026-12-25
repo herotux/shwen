@@ -20,5 +20,6 @@ data class BankCardEntity(
     val iban: String?,
     val accountNumber: String?,
     val createdAtEpochMillis: Long,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    val photoEncryptedId: String? = null
 )
