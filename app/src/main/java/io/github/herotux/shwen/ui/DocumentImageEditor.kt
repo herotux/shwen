@@ -77,13 +77,13 @@ fun DocumentImageEditor(
     // Re-render after every edit with a short debounce, so rotation and adjustments
     // are visible immediately instead of waiting for a separate Preview button.
     LaunchedEffect(bitmap, corners, brightness, contrast, sharpness, grayscale, rotation) {
-        delay(140)
-        if (!CardImageProcessor.isValidQuadrilateral(corners, bitmap.width, bitmap.height)) {
-            processingError = "محدوده برش معتبر نیست."
-            return@LaunchedEffect
-        }
         processing = true
         try {
+            delay(140)
+            if (!CardImageProcessor.isValidQuadrilateral(corners, bitmap.width, bitmap.height)) {
+                processingError = "محدوده برش معتبر نیست."
+                return@LaunchedEffect
+            }
             val result = withContext(Dispatchers.Default) {
                 CardImageProcessor.render(
                     bitmap = bitmap,
