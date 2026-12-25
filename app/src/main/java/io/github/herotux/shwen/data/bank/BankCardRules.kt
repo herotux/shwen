@@ -59,7 +59,7 @@ object BankCardRules {
         banks.firstOrNull { bank -> bank.cardPrefixes.any { digits.startsWith(it) } }?.let { return it }
         val normalizedIban = normalizeIban(iban.orEmpty())
         val ibanCode = normalizedIban.takeIf { it.startsWith("IR") && it.length == 26 }?.substring(4, 7)
-        return banks.firstOrNull { ibanCode in it.ibanCodes } ?: unknown
+        return banks.firstOrNull { bank -> ibanCode != null && ibanCode in bank.ibanCodes } ?: unknown
     }
 
     fun isValidCardNumber(value: String): Boolean {
