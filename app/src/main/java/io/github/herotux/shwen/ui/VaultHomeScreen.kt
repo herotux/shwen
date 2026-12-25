@@ -325,6 +325,7 @@ fun VaultHomeScreen(
     var files by remember { mutableStateOf(emptyList<DocumentFileEntity>()) }
     var documentTypes by remember { mutableStateOf(emptyList<DocumentTypeEntity>()) }
     var customCategories by remember { mutableStateOf(emptyList<DocumentCategoryEntity>()) }
+    val pendingPeople = remember { mutableStateMapOf<String, PersonEntity>() }
     var documentFields by remember { mutableStateOf(emptyMap<String, List<DocumentFieldEntity>>()) }
     var personFields by remember { mutableStateOf(emptyMap<String, List<PersonFieldEntity>>()) }
     var bankCardsByPerson by remember { mutableStateOf(emptyMap<String, List<BankCardEntity>>()) }
@@ -401,6 +402,7 @@ fun VaultHomeScreen(
     LaunchedEffect(database, people) {
         val db = database
         if (db == null) {
+            customCategories = emptyList()
             personFields = emptyMap()
             bankCardsByPerson = emptyMap()
             return@LaunchedEffect
@@ -865,7 +867,7 @@ fun VaultHomeScreen(
         AddDocumentDialog(people, customCategories, database != null, { showDocumentDialog = false }, initialOwnerId = selectedPersonId, suggestedTags = documents.flatMap { decodeDocumentTags(it.tagsText) }.distinct(),
             onAddCategory = { label ->
                 val clean = label.trim()
-                val key = "custom:" + normalizeDocumentSearchText(clean).replace(" ", "-")
+                val key = "custom:" + clean
                 val db = database
                 if (db != null) scope.launch { try { withContext(Dispatchers.IO) { db.documentCategories.insert(DocumentCategoryEntity(key, clean, System.currentTimeMillis())) } } catch (_: Exception) { status = "این دسته‌بندی قبلاً ثبت شده است." } }
                 key
@@ -874,8 +876,7 @@ fun VaultHomeScreen(
                 val clean = name.trim().replace(Regex("\\s+"), " ")
                 val id = UUID.randomUUID().toString()
                 val now = System.currentTimeMillis()
-                val db = database
-                if (db != null) scope.launch { withContext(Dispatchers.IO) { db.people.insert(PersonEntity(id = id, displayName = clean, relationCode = null, createdAtEpochMillis = now, updatedAtEpochMillis = now, firstName = clean.substringBefore(" "), lastName = clean.substringAfter(" ", ""))) } }
+                pendingPeople[id] = PersonEntity(id = id, displayName = clean, relationCode = null, createdAtEpochMillis = now, updatedAtEpochMillis = now, firstName = clean.substringBefore(" "), lastName = clean.substringAfter(" ", ""))
                 id
             }) { title, number, ownerId, categoryKey, tags, issuedDay, expiresDay ->
             val db = database
@@ -883,6 +884,7 @@ fun VaultHomeScreen(
                 try {
                     withContext(Dispatchers.IO) {
                         val now = System.currentTimeMillis()
+                        ownerId?.let { pendingPeople.remove(it)?.let { person -> db.people.insert(person) } }
                         db.documents.insert(DocumentEntity(UUID.randomUUID().toString(), "builtin-other", ownerId, title, number, null, issuedDay, expiresDay, null, now, now, tagsText = encodeDocumentTags(tags), categoryKey = categoryKey))
                     }
                     status = "مدرک ثبت شد. حالا می‌توانی فایل آن را اضافه کنی."
@@ -957,6 +959,7 @@ fun VaultHomeScreen(
                     try {
                         withContext(Dispatchers.IO) {
                             val db = database ?: error("گاوصندوق قفل است")
+                            updated.ownerPersonId?.let { pendingPeople.remove(it)?.let { person -> db.people.insert(person) } }
                             db.documents.updateWithFields(updated, updatedFields)
                         }
                         editingDocument = null
@@ -1908,11 +1911,12 @@ private fun DocumentFilterSheet(
                 FilterChip(selected = filters.categoryKey == null, onClick = { onChange(filters.copy(categoryKey = null)) }, label = { Text("همه دسته‌ها") })
                 categories.forEach { category ->
                     val option = documentCategory(category)
+                    val categoryLabel = customCategories.firstOrNull { it.key == category }?.displayName ?: option.label
                     FilterChip(
                         selected = filters.categoryKey == category,
                         onClick = { onChange(filters.copy(categoryKey = if (filters.categoryKey == category) null else category)) },
                         leadingIcon = { Icon(option.icon, contentDescription = null, tint = option.color, modifier = Modifier.size(16.dp)) },
-                        label = { Text(option.label) }
+                        label = { Text(categoryLabel) }
                     )
                 }
             }
@@ -2298,7 +2302,7 @@ private fun EditDocumentDialog(
             ) {
                 OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("عنوان مدرک") }, singleLine = true)
                 OutlinedTextField(number, { number = it }, modifier = Modifier.fillMaxWidth(), label = { Text("شماره مدرک") }, singleLine = true)
-                DocumentCategoryPicker(categoryKey) { categoryKey = it }
+                DocumentCategoryPicker(categoryKey, customCategories, { categoryKey = it }, onAddCategory)
                 DocumentTagEditor(tags, { tags = it }, suggestedTags)
                 OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("صاحب مدرک: " + (people.firstOrNull { it.id == ownerId }?.displayName ?: "بدون تعیین"))
@@ -2342,38 +2346,33 @@ private fun EditDocumentDialog(
                             )
                             IconButton(onClick = { customFields.removeAt(index) }) { Text("×", color = MaterialTheme.colorScheme.error) }
                         }
-                        Box {
-                            OutlinedButton(onClick = { typeMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                                Text("نوع: ${field.type.label}")
-                            }
-                            DropdownMenu(expanded = typeMenuExpanded, onDismissRequest = { typeMenuExpanded = false }) {
-                                CustomFieldType.entries.forEach { option ->
-                                    DropdownMenuItem(
-                                        text = { Text(option.label) },
-                                        onClick = {
-                                            customFields[index] = customFields[index].copy(type = option)
-                                            typeMenuExpanded = false
-                                        }
-                                    )
-                                }
-                            }
+                        OutlinedButton(onClick = { typeMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("نوع: ${field.type.label}")
+                        }
+                        if (typeMenuExpanded) {
+                            SearchableSelectionBottomSheet(
+                                title = "نوع فیلد",
+                                options = CustomFieldType.entries.map { SearchableSelectionOption(it.code, it.label) },
+                                selectedValue = field.type.code,
+                                onSelect = { code ->
+                                    CustomFieldType.fromCode(code).let { selected -> customFields[index] = customFields[index].copy(type = selected) }
+                                    typeMenuExpanded = false
+                                },
+                                onDismiss = { typeMenuExpanded = false }
+                            )
                         }
                         if (field.type == CustomFieldType.YES_NO) {
-                            Box {
-                                OutlinedButton(onClick = { yesNoMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(field.value.ifBlank { "انتخاب کنید" })
-                                }
-                                DropdownMenu(expanded = yesNoMenuExpanded, onDismissRequest = { yesNoMenuExpanded = false }) {
-                                    listOf("بله", "خیر").forEach { answer ->
-                                        DropdownMenuItem(
-                                            text = { Text(answer) },
-                                            onClick = {
-                                                customFields[index] = customFields[index].copy(value = answer)
-                                                yesNoMenuExpanded = false
-                                            }
-                                        )
-                                    }
-                                }
+                            OutlinedButton(onClick = { yesNoMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(field.value.ifBlank { "انتخاب کنید" })
+                            }
+                            if (yesNoMenuExpanded) {
+                                SearchableSelectionBottomSheet(
+                                    title = "انتخاب مقدار",
+                                    options = listOf(SearchableSelectionOption("بله", "بله"), SearchableSelectionOption("خیر", "خیر")),
+                                    selectedValue = field.value,
+                                    onSelect = { customFields[index] = customFields[index].copy(value = it); yesNoMenuExpanded = false },
+                                    onDismiss = { yesNoMenuExpanded = false }
+                                )
                             }
                         } else if (field.type == CustomFieldType.DATE) {
                             ShwenJalaliDateField("مقدار تاریخ", field.value, { customFields[index] = customFields[index].copy(value = it) })
@@ -2462,18 +2461,28 @@ private fun AddCustomFieldBottomSheet(documentId: String, existingFields: List<D
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("فیلد سفارشی جدید", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(key, { key = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("عنوان فیلد") }, singleLine = true)
-            Box {
-                OutlinedButton(onClick = { typeMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("نوع فیلد: ${type.label}") }
-                DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }) {
-                    CustomFieldType.entries.forEach { option -> DropdownMenuItem(text = { Text(option.label) }, onClick = { type = option; value = ""; typeMenu = false }) }
-                }
+            OutlinedButton(onClick = { typeMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("نوع فیلد: ${type.label}") }
+            if (typeMenu) {
+                SearchableSelectionBottomSheet(
+                    title = "نوع فیلد",
+                    options = CustomFieldType.entries.map { SearchableSelectionOption(it.code, it.label) },
+                    selectedValue = type.code,
+                    onSelect = { code -> type = CustomFieldType.fromCode(code); value = ""; typeMenu = false },
+                    onDismiss = { typeMenu = false }
+                )
             }
             when (type) {
                 CustomFieldType.DATE -> ShwenJalaliDateField("مقدار تاریخ", value, { value = it; error = null })
-                CustomFieldType.YES_NO -> Box {
+                CustomFieldType.YES_NO -> {
                     OutlinedButton(onClick = { yesNoMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(value.ifBlank { "انتخاب کنید" }) }
-                    DropdownMenu(expanded = yesNoMenu, onDismissRequest = { yesNoMenu = false }) {
-                        listOf("بله", "خیر").forEach { answer -> DropdownMenuItem(text = { Text(answer) }, onClick = { value = answer; yesNoMenu = false }) }
+                    if (yesNoMenu) {
+                        SearchableSelectionBottomSheet(
+                            title = "انتخاب مقدار",
+                            options = listOf(SearchableSelectionOption("بله", "بله"), SearchableSelectionOption("خیر", "خیر")),
+                            selectedValue = value,
+                            onSelect = { value = it; yesNoMenu = false },
+                            onDismiss = { yesNoMenu = false }
+                        )
                     }
                 }
                 else -> OutlinedTextField(value, { value = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("مقدار") }, minLines = if (type == CustomFieldType.MULTILINE) 2 else 1, maxLines = if (type == CustomFieldType.MULTILINE) 4 else 1, keyboardOptions = KeyboardOptions(keyboardType = when (type) { CustomFieldType.NUMBER, CustomFieldType.AMOUNT, CustomFieldType.PHONE, CustomFieldType.NATIONAL_ID -> androidx.compose.ui.text.input.KeyboardType.Number; CustomFieldType.EMAIL -> androidx.compose.ui.text.input.KeyboardType.Email; else -> androidx.compose.ui.text.input.KeyboardType.Text }))
