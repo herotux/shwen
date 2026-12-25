@@ -22,5 +22,10 @@ data class PersonEntity(
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
     val archivedAtEpochMillis: Long? = null,
-    val profileImageEncryptedId: String? = null
+    val profileImageEncryptedId: String? = null,
+    val firstName: String = "",
+    val lastName: String = "",
+    val nationalId: String? = null,
+    val birthCertificateNumber: String? = null,
+    val birthDateEpochDay: Long? = null
 )
