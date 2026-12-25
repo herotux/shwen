@@ -1,5 +1,6 @@
 package io.github.herotux.shwen.data.database.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -17,5 +18,5 @@ data class PersonFieldEntity(
     val displayLabel: String,
     val value: String,
     val sortOrder: Int,
-    val fieldType: String = "TEXT"
+    @ColumnInfo(defaultValue = "'TEXT'") val fieldType: String = "TEXT"
 )
