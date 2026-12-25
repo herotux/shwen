@@ -872,6 +872,36 @@ private fun DocumentsPage(
         } else {
             Text("${documents.size} مدرک در گاوصندوق", modifier = Modifier.padding(top = 5.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (activeFiltersCount > 0) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                filters.ownerId?.let { id ->
+                    FilterChip(selected = true, onClick = { filters = filters.copy(ownerId = null) }, label = { Text("${peopleById[id]?.displayName ?: "عضو"} ×") })
+                }
+                filters.typeId?.let { id ->
+                    FilterChip(selected = true, onClick = { filters = filters.copy(typeId = null) }, label = { Text("${typesById[id]?.displayName ?: "نوع مدرک"} ×") })
+                }
+                filters.categoryKey?.let { key ->
+                    FilterChip(selected = true, onClick = { filters = filters.copy(categoryKey = null) }, label = { Text("${documentCategoryLabel(key)} ×") })
+                }
+                if (filters.favoritesOnly) FilterChip(selected = true, onClick = { filters = filters.copy(favoritesOnly = false) }, label = { Text("نشان‌شده ×") })
+                if (filters.imagesOnly) FilterChip(selected = true, onClick = { filters = filters.copy(imagesOnly = false) }, label = { Text("دارای تصویر ×") })
+                if (filters.withFilesOnly) FilterChip(selected = true, onClick = { filters = filters.copy(withFilesOnly = false) }, label = { Text("دارای فایل ×") })
+                if (filters.expiry != DocumentExpiryFilter.ALL) FilterChip(
+                    selected = true,
+                    onClick = { filters = filters.copy(expiry = DocumentExpiryFilter.ALL) },
+                    label = { Text(when (filters.expiry) {
+                        DocumentExpiryFilter.EXPIRED -> "منقضی‌شده ×"
+                        DocumentExpiryFilter.EXPIRING_SOON -> "انقضای نزدیک ×"
+                        DocumentExpiryFilter.VALID -> "معتبر ×"
+                        else -> "همه"
+                    }) }
+                )
+                if (filters.tagQuery.isNotBlank()) FilterChip(selected = true, onClick = { filters = filters.copy(tagQuery = "") }, label = { Text("برچسب: ${filters.tagQuery} ×") })
+            }
+        }
 
         if (documents.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -913,7 +943,7 @@ private fun DocumentsPage(
                         }
                     }
                 }
-                item { LibrarySectionHeader(if (recentDocuments.any { it.lastViewedAtEpochMillis != null }) "اخیراً بازشده" else "تازه اضافه‌شده", "آخرین مدارکی که به آن‌ها نیاز داشتی") }
+                item { LibrarySectionHeader(if (recentDocuments.any { it.lastViewedAtEpochMillis != null }) "اخیراً بازشده" else "تازه اضافه‌شده", if (recentDocuments.any { it.lastViewedAtEpochMillis != null }) "مدارکی که اخیراً باز کرده‌ای" else "مدارکی که به‌تازگی ثبت شده‌اند") }
                 items(recentDocuments, key = { "recent-${it.id}" }) { document ->
                     DocumentLibraryRow(
                         document, filesByDocument[document.id].orEmpty(),
