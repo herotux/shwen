@@ -131,7 +131,7 @@ fun DocumentImageEditor(
                                 contentScale = ContentScale.Fit
                             )
                             Canvas(
-                                Modifier.fillMaxSize().pointerInput(corners, imageWidth, imageHeight) {
+                                Modifier.fillMaxSize().pointerInput(bitmap.width, bitmap.height) {
                                     var activeCorner = -1
                                     detectDragGestures(
                                         onDragStart = { touch ->
