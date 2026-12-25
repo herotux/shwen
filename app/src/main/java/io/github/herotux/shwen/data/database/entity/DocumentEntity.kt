@@ -54,5 +54,7 @@ data class DocumentEntity(
     @ColumnInfo(defaultValue = "0")
     val isFavorite: Boolean = false,
     val lastViewedAtEpochMillis: Long? = null,
-    val coverFileId: String? = null
+    val coverFileId: String? = null,
+    @ColumnInfo(defaultValue = "'general'")
+    val categoryKey: String = "general"
 )
