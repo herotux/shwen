@@ -18,6 +18,14 @@ class ShwenPersianDateTest {
     }
 
     @Test
+    fun acceptsEsfandThirtyOnlyInJalaliLeapYear() {
+        assertEquals(
+            LocalDate.of(2025, 3, 20).toEpochDay(),
+            ShwenPersianDate.parseToEpochDay("۱۴۰۳/۱۲/۳۰")
+        )
+    }
+
+    @Test
     fun acceptsPersianAndArabicDigitsAndEmptyOptionalDates() {
         assertEquals(
             LocalDate.of(2024, 3, 20).toEpochDay(),
