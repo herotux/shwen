@@ -740,7 +740,7 @@ private fun DocumentsPage(
         when (sortBy) {
             DocumentSort.RECENTLY_UPDATED -> matchingDocuments.sortedByDescending { it.updatedAtEpochMillis }
             DocumentSort.TITLE -> matchingDocuments.sortedBy { normalizeDocumentSearchText(it.title) }
-            DocumentSort.EXPIRY -> matchingDocuments.sortedWith(compareBy<DocumentEntity, Long?>(nullsLast()) { it.expiresOnEpochDay })
+            DocumentSort.EXPIRY -> matchingDocuments.sortedWith(compareBy<DocumentEntity> { it.expiresOnEpochDay ?: Long.MAX_VALUE })
         }
     }
     val sortedAllDocuments = remember(documents, sortBy) {
