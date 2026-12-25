@@ -666,7 +666,7 @@ fun VaultHomeScreen(
             VaultTab.DOCUMENTS -> DocumentsPage(
                 modifier = Modifier.padding(padding),
                 documents = documents.filter { selectedPersonId == null || it.ownerPersonId == selectedPersonId },
-                files = files, people = people, documentTypes = documentTypes, documentFields = documentFields,
+                files = files, people = people, documentTypes = documentTypes, customCategories = customCategories, documentFields = documentFields,
                 session = session, attachmentStore = attachmentStore,
                 onAdd = { showDocumentDialog = true }, onAttach = ::pickFile,
                 selectedDocumentId = selectedDocumentId, onOpenImage = { viewerFileId = it },
@@ -1233,7 +1233,7 @@ private fun DashboardPage(
 @Composable
 private fun DocumentsPage(
     modifier: Modifier, documents: List<DocumentEntity>, files: List<DocumentFileEntity>,
-    people: List<PersonEntity>, documentTypes: List<DocumentTypeEntity>,
+    people: List<PersonEntity>, documentTypes: List<DocumentTypeEntity>, customCategories: List<DocumentCategoryEntity>,
     documentFields: Map<String, List<DocumentFieldEntity>>,
     session: VaultSession, attachmentStore: EncryptedAttachmentStore, onAdd: () -> Unit,
     onAttach: (String) -> Unit, selectedDocumentId: String?, onOpenImage: (String) -> Unit,
@@ -2417,7 +2417,8 @@ private fun EditDocumentDialog(
                     }
                 }
                 dateError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            }            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("انصراف") }
                 Button(enabled = enabled && title.isNotBlank(), onClick = {
                 try {
@@ -2540,6 +2541,7 @@ private fun EditImageMetadataDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddPersonDialog(enabled: Boolean, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
