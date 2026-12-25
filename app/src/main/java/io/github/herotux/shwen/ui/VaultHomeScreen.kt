@@ -349,7 +349,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 onDocuments = { tab = VaultTab.DOCUMENTS }, onFamily = { tab = VaultTab.FAMILY },
                 onAddDocument = { showDocumentDialog = true }, onAddPerson = { showPersonDialog = true }, onLock = ::lockVault,
                 onSearch = { tab = VaultTab.DOCUMENTS }, onOpenImage = { viewerFileId = it }, onMarkViewed = ::markDocumentViewed,
-                onOpenDocument = { doc -> selectedDocumentId = doc.id; tab = VaultTab.DOCUMENTS; markDocumentViewed(doc) }
+                onOpenDocument = { doc -> selectedPersonId = null; selectedDocumentId = doc.id; tab = VaultTab.DOCUMENTS; markDocumentViewed(doc) }
             )
             VaultTab.DOCUMENTS -> DocumentsPage(
                 modifier = Modifier.padding(padding),
