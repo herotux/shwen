@@ -259,7 +259,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 withContext(Dispatchers.IO) {
                     val db = database ?: error("گاوصندوق قفل است")
                     val attachments = files.filter { it.documentId == document.id }
-                    db.documents.archive(document.id, System.currentTimeMillis())
+                    db.documents.delete(document.id)
                     attachments.forEach {
                         db.documentFiles.delete(it.id)
                         attachmentStore.delete(it.encryptedFileId)
@@ -421,7 +421,7 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
         AlertDialog(
             onDismissRequest = { deletingDocument = null },
             title = { Text("حذف مدرک؟") },
-            text = { Text("«${document.title}» و تمام تصاویر و فایل‌های پیوست آن حذف می‌شوند. این کار قابل بازگشت نیست.") },
+            text = { Text("«${document.title}» و تمام تصاویر و فایل‌های پیوست آن برای همیشه حذف می‌شوند. این کار قابل بازگشت نیست.") },
             confirmButton = { TextButton(onClick = { removeDocument(document) }) { Text("حذف", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { deletingDocument = null }) { Text("انصراف") } }
         )
