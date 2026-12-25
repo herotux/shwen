@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import io.github.herotux.shwen.data.database.dao.DocumentCategoryDao
 import io.github.herotux.shwen.data.database.dao.DocumentDao
 import io.github.herotux.shwen.data.database.dao.DocumentTypeDao
 import io.github.herotux.shwen.data.database.dao.DocumentFileDao
@@ -42,6 +43,9 @@ class VaultDatabaseHandle private constructor(
             database.personDao()
         }
 
+    val documentCategories: DocumentCategoryDao
+        get() = synchronized(lock) { checkOpen(); database.documentCategoryDao() }
+
     val documentTypes: DocumentTypeDao
         get() = synchronized(lock) {
             checkOpen()
@@ -79,6 +83,12 @@ class VaultDatabaseHandle private constructor(
     }
 
     companion object {
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS document_categories (\"key\" TEXT NOT NULL, displayName TEXT NOT NULL, createdAtEpochMillis INTEGER NOT NULL, PRIMARY KEY(\"key\"))")
+            }
+        }
+
         private val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE documents ADD COLUMN categoryKey TEXT NOT NULL DEFAULT 'general'")
@@ -174,7 +184,7 @@ class VaultDatabaseHandle private constructor(
                     databaseFile.absolutePath
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                     // Avoid persistent WAL/SHM sidecars until their on-device
                     // confidentiality and lock cleanup are explicitly verified.
                     .setJournalMode(androidx.room.RoomDatabase.JournalMode.TRUNCATE)
