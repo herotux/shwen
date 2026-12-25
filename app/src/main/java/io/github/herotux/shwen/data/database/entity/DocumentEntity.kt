@@ -51,6 +51,7 @@ data class DocumentEntity(
     val archivedAtEpochMillis: Long? = null,
     @ColumnInfo(defaultValue = "'[]'")
     val tagsText: String = "[]",
+    @ColumnInfo(defaultValue = "0")
     val isFavorite: Boolean = false,
     val lastViewedAtEpochMillis: Long? = null
 )
