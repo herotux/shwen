@@ -745,7 +745,20 @@ fun VaultHomeScreen(session: VaultSession, onLock: () -> Unit) {
                 try {
                     withContext(Dispatchers.IO) {
                         val now = System.currentTimeMillis()
-                        db.people.insert(PersonEntity(UUID.randomUUID().toString(), name, null, now, now))
+                        val cleanName = name.trim().replace(Regex("\\s+"), " ")
+                        val firstName = cleanName.substringBefore(" ")
+                        val lastName = cleanName.substringAfter(" ", "")
+                        db.people.insert(
+                            PersonEntity(
+                                id = UUID.randomUUID().toString(),
+                                displayName = cleanName,
+                                relationCode = null,
+                                createdAtEpochMillis = now,
+                                updatedAtEpochMillis = now,
+                                firstName = firstName,
+                                lastName = lastName
+                            )
+                        )
                     }
                     status = "عضو اشخاص ثبت شد."
                     showPersonDialog = false
