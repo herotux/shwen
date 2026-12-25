@@ -1482,13 +1482,11 @@ private fun SelectedDocumentPanel(
                 if (document.issuedOnEpochDay != null) Text("تاریخ صدور: ${ShwenPersianDate.formatEpochDay(document.issuedOnEpochDay)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (document.expiresOnEpochDay != null) Text("تاریخ انقضا: ${ShwenPersianDate.formatEpochDay(document.expiresOnEpochDay)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 DocumentTagRow(document)
-            } else {
-                Text("فایل‌های مدرک", style = MaterialTheme.typography.titleSmall)
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text(if (files.isEmpty()) "هنوز فایلی برای این مدرک ثبت نشده." else "فایل‌های پیوست", style = MaterialTheme.typography.titleSmall)
             AttachmentGallery(files, session, attachmentStore, onOpenImage, onEditImage, onShareImage, onDeleteImage)
-            TextButton(onClick = onOpenAll, modifier = Modifier.align(Alignment.End)) { ActionButtonText("رفتن به همه مدارک") }
+            if (showMetadata) TextButton(onClick = onOpenAll, modifier = Modifier.align(Alignment.End)) { ActionButtonText("رفتن به همه مدارک") }
         }
     }
 }
