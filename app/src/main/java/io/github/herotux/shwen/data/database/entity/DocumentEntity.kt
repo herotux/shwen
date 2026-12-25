@@ -30,7 +30,9 @@ import androidx.room.PrimaryKey
         Index(value = ["ownerPersonId"]),
         Index(value = ["documentTypeId"]),
         Index(value = ["archivedAtEpochMillis"]),
-        Index(value = ["expiresOnEpochDay"])
+        Index(value = ["expiresOnEpochDay"]),
+        Index(value = ["isFavorite", "updatedAtEpochMillis"]),
+        Index(value = ["lastViewedAtEpochMillis"])
     ]
 )
 data class DocumentEntity(
@@ -48,5 +50,7 @@ data class DocumentEntity(
     val updatedAtEpochMillis: Long,
     val archivedAtEpochMillis: Long? = null,
     @ColumnInfo(defaultValue = "'[]'")
-    val tagsText: String = "[]"
+    val tagsText: String = "[]",
+    val isFavorite: Boolean = false,
+    val lastViewedAtEpochMillis: Long? = null
 )
