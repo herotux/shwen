@@ -15,11 +15,11 @@ object ShwenPersianDate {
             timeInMillis = epochDay * MILLIS_PER_DAY + MILLIS_PER_DAY / 2
         }
         return "%04d/%02d/%02d".format(
-            locale,
+            Locale.ROOT,
             calendar.get(PersianCalendar.YEAR),
             calendar.get(PersianCalendar.MONTH) + 1,
             calendar.get(PersianCalendar.DAY_OF_MONTH)
-        )
+        ).map { digit -> if (digit in '0'..'9') ('۰'.code + digit.code - '0'.code).toChar() else digit }.joinToString("")
     }
 
     fun parseToEpochDay(input: String): Long? {
