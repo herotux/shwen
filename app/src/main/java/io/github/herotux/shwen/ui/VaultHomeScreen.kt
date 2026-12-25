@@ -763,7 +763,7 @@ private fun AttachmentImageThumbnail(
                     BitmapFactory.decodeFile(decrypted.file.absolutePath, bounds)
                     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@use null
                     var sampleSize = 1
-                    while (bounds.outWidth / sampleSize > 900 || bounds.outHeight / sampleSize > 1200) {
+                    while (bounds.outWidth / sampleSize > 720 || bounds.outHeight / sampleSize > 960) {
                         sampleSize *= 2
                     }
                     val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
@@ -881,7 +881,7 @@ private fun decodeDocumentImage(uri: Uri, context: android.content.Context): Bit
     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
     var sample = 1
-    while (bounds.outWidth / sample > 2400 || bounds.outHeight / sample > 2400) sample *= 2
+    while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
     val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
     return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
 }
