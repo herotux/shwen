@@ -36,6 +36,9 @@ interface DocumentDao {
     @Update
     suspend fun update(document: DocumentEntity)
 
+    @Query("DELETE FROM document_fields WHERE documentId = :documentId")
+    suspend fun deleteFields(documentId: String): Int
+
     @Query("DELETE FROM documents WHERE id = :id")
     suspend fun delete(id: String): Int
 
@@ -44,6 +47,12 @@ interface DocumentDao {
 
     @Query("UPDATE documents SET archivedAtEpochMillis = NULL, updatedAtEpochMillis = :updatedAt WHERE id = :id AND archivedAtEpochMillis IS NOT NULL")
     suspend fun restore(id: String, updatedAt: Long): Int
+
+    @Transaction
+    suspend fun replaceFields(documentId: String, fields: List<DocumentFieldEntity>) {
+        deleteFields(documentId)
+        if (fields.isNotEmpty()) insertFields(fields)
+    }
 
     @Transaction
     suspend fun insertWithFields(document: DocumentEntity, fields: List<DocumentFieldEntity>) {
