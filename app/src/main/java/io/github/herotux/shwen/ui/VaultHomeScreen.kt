@@ -60,6 +60,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 
+private data class CustomFieldDraft(val key: String, val value: String)
+
 private data class PendingImageEdit(
     val bitmap: Bitmap,
     val documentId: String,
@@ -1352,12 +1354,18 @@ private fun AddDocumentDialog(people: List<PersonEntity>, enabled: Boolean, onDi
 @Composable
 private fun EditDocumentDialog(
     document: DocumentEntity,
+    fields: List<DocumentFieldEntity>,
     people: List<PersonEntity>,
     enabled: Boolean,
     onDismiss: () -> Unit,
-    onSave: (DocumentEntity) -> Unit
+    onSave: (DocumentEntity, List<DocumentFieldEntity>) -> Unit
 ) {
     var title by remember(document.id) { mutableStateOf(document.title) }
+    val customFields = remember(document.id) {
+        androidx.compose.runtime.mutableStateListOf<CustomFieldDraft>().apply {
+            fields.sortedBy { it.sortOrder }.forEach { add(CustomFieldDraft(it.fieldKey, it.value)) }
+        }
+    }
     var number by remember(document.id) { mutableStateOf(document.documentNumber.orEmpty()) }
     var tags by remember(document.id) { mutableStateOf(decodeDocumentTags(document.tagsText).joinToString("، ")) }
     var ownerId by remember(document.id) { mutableStateOf(document.ownerPersonId) }
@@ -1388,6 +1396,21 @@ private fun EditDocumentDialog(
                 OutlinedTextField(issued, { issued = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تاریخ صدور (شمسی)") }, placeholder = { Text("۱۴۰۵/۰۱/۱۵") }, singleLine = true)
                 OutlinedTextField(expires, { expires = it }, modifier = Modifier.fillMaxWidth(), label = { Text("تاریخ انقضا (شمسی)") }, placeholder = { Text("۱۴۰۸/۰۱/۱۵") }, singleLine = true)
                 Text("تاریخ‌ها را به شکل سال/ماه/روز وارد کن؛ اعداد فارسی و لاتین پذیرفته می‌شوند.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HorizontalDivider()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("فیلدهای اختصاصی", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { customFields.add(CustomFieldDraft("", "")) }) { Text("افزودن فیلد +") }
+                }
+                if (customFields.isEmpty()) Text("مثلاً کلید «کد ملی» و مقدار شماره ملی را اضافه کن.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                customFields.forEachIndexed { index, field ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedTextField(field.key, { customFields[index] = customFields[index].copy(key = it) }, modifier = Modifier.fillMaxWidth(), label = { Text("کلید") }, singleLine = true)
+                            OutlinedTextField(field.value, { customFields[index] = customFields[index].copy(value = it) }, modifier = Modifier.fillMaxWidth(), label = { Text("مقدار") }, singleLine = true)
+                        }
+                        IconButton(onClick = { customFields.removeAt(index) }) { Text("×", color = MaterialTheme.colorScheme.error) }
+                    }
+                }
                 dateError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
@@ -1397,6 +1420,11 @@ private fun EditDocumentDialog(
                     val issuedDay = ShwenPersianDate.parseToEpochDay(issued)
                     val expiresDay = ShwenPersianDate.parseToEpochDay(expires)
                     require(issuedDay == null || expiresDay == null || expiresDay >= issuedDay) { "تاریخ انقضا نمی‌تواند قبل از تاریخ صدور باشد." }
+                    val validFields = customFields.map { it.key.trim() to it.value.trim() }.filter { it.first.isNotBlank() && it.second.isNotBlank() }
+                    require(validFields.map { normalizeDocumentSearchText(it.first) }.distinct().size == validFields.size) { "کلید فیلدهای اختصاصی نباید تکراری باشد." }
+                    val storedFields = validFields.mapIndexed { index, pair ->
+                        DocumentFieldEntity(UUID.randomUUID().toString(), document.id, pair.first, pair.first, pair.second, index)
+                    }
                     onSave(document.copy(
                         title = title.trim(),
                         documentNumber = number.trim().ifBlank { null },
@@ -1405,11 +1433,37 @@ private fun EditDocumentDialog(
                         expiresOnEpochDay = expiresDay,
                         tagsText = encodeDocumentTags(tags.split(',', '،').map { it.trim() }.filter { it.isNotBlank() }.distinct()),
                         updatedAtEpochMillis = System.currentTimeMillis()
-                    ))
+                    ), storedFields)
                 } catch (error: Exception) {
                     dateError = error.message ?: "تاریخ واردشده معتبر نیست."
                 }
             }) { Text("ذخیره تغییرات") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
+}
+
+
+@Composable
+private fun EditImageMetadataDialog(
+    file: DocumentFileEntity,
+    onDismiss: () -> Unit,
+    onSave: (String, List<String>) -> Unit
+) {
+    var note by remember(file.id) { mutableStateOf(file.imageNote.orEmpty()) }
+    var tags by remember(file.id) { mutableStateOf(decodeDocumentTags(file.imageTagsText).joinToString("، ")) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("اطلاعات تصویر") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(file.displayName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("یادداشت تصویر") }, minLines = 2, maxLines = 4)
+                OutlinedTextField(tags, { tags = it }, modifier = Modifier.fillMaxWidth(), label = { Text("برچسب‌های تصویر") }, supportingText = { Text("برچسب‌ها را با ویرگول جدا کن") })
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(note, tags.split(',', '،').map { it.trim() }.filter { it.isNotBlank() }.distinct()) }) { Text("ذخیره") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
