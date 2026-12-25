@@ -117,9 +117,11 @@ fun PersonProfilePage(
                     .addOnFailureListener {
                         scanStatus = "خواندن تصویر ناموفق بود؛ اطلاعات را دستی وارد کن."
                         recognizer.close()
-                        scanFile?.delete()
+                        scannedPhotoFile?.delete()
+                        scannedPhotoFile = scanFile
                         scanFile = null
                         scanUri = null
+                        showCardDialog = true
                     }
             } catch (_: Exception) {
                 scanStatus = "بازکردن تصویر اسکن‌شده ناموفق بود."
